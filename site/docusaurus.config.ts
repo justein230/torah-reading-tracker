@@ -70,7 +70,10 @@ const config: Config = {
     },
     footer: {
       style: 'dark',
-      links: [{ label: 'About and credits', to: '/about' }],
+      links: [
+        { label: 'Support', to: '/support' },
+        { label: 'About and credits', to: '/about' },
+      ],
       copyright: 'Torah Reading Tracker is open source (MIT).',
     },
     prism: {

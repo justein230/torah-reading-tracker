@@ -15,6 +15,7 @@ const sidebars: SidebarsConfig = {
       collapsed: true,
       items: ['deploy/docker-password', 'deploy/docker-proxy', 'deploy/configuration'],
     },
+    'support',
   ],
 };
 
