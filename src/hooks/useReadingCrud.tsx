@@ -3,7 +3,7 @@ import { Button, Stack, Text } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { useApp } from '../context/AppContext.js';
 import { fetchReadings, deleteReading, deleteSpecialReading, deleteWeekdayReading, postWeekdayReading, putWeekdayReading, postHosafah, deleteHosafah, putHosafah, putSession, deleteSession } from '../api.js';
-import { validateForm, submitReading, applyFieldChange } from '../utils/manage-utils.js';
+import { validateForm, submitReading, applyFieldChange, selectAllStandardAliyot } from '../utils/manage-utils.js';
 import { fmtAliyah, fmtLongDate, toDateStr } from '../utils/format.js';
 import { buildGroupedOptions } from '../utils/form-options.js';
 import { standardAliyahOptions, doubleParshaOptions, type AliyahOption } from '../utils/aliyahOptions.js';
@@ -103,10 +103,17 @@ function buildFormOptions(
   );
 
   let aliyahOptions: AliyahOption[] = [];
-  if (form.readingType === 'double_parsha' && activePair) aliyahOptions = doubleParshaOptions(allRows, activePair);
-  else if (form.parsha)                                  aliyahOptions = standardAliyahOptions(allRows, form.parsha);
+  let selectAllValues: string[] = [];
+  if (form.readingType === 'double_parsha' && activePair) {
+    aliyahOptions   = doubleParshaOptions(allRows, activePair);
+    selectAllValues = aliyahOptions.map(o => o.value);
+  } else if (form.parsha) {
+    aliyahOptions   = standardAliyahOptions(allRows, form.parsha);
+    const parshaRows = allRows.filter(r => r.parsha === form.parsha).sort((a, b) => Number(a.aliyah) - Number(b.aliyah));
+    selectAllValues = selectAllStandardAliyot(parshaRows);
+  }
 
-  return { parshaOptions, aliyahOptions };
+  return { parshaOptions, aliyahOptions, selectAllValues };
 }
 
 function useManageData(refresh: () => Promise<void>, refreshSpecial: () => Promise<void>, refreshWeekday: () => Promise<void>, refreshHosafot: () => Promise<void>) {

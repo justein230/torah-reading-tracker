@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Text, Select, MultiSelect, Button, TextInput, Group, Switch, Radio, Card, SegmentedControl } from '@mantine/core';
+import { Text, Select, MultiSelect, Button, TextInput, Group, Switch, Radio, Card, SegmentedControl, Pill,
+         type ComboboxRenderPillInput } from '@mantine/core';
 import { DateField } from './shared/DateField.js';
 import { useApp } from '../context/AppContext.js';
 import { countPseukim } from '../compute.js';
@@ -76,6 +77,27 @@ function getAliyahPlaceholder(isDouble: boolean, pairId: number | null, parsha: 
   return parsha ? 'Select aliyah…' : '— Select Parsha first —';
 }
 
+const SELECT_ALL = '__select_all__';
+
+/**
+ * MultiSelect props that put a "Select all" toggle at the top of the menu. It shows as checked (and is kept in the
+ * MultiSelect's value, with no pill) while all of allValues are picked; checking it adds them, unchecking removes them.
+ */
+function withSelectAll(data: SelectOption[], allValues: string[], value: string[], onChange: (values: string[]) => void) {
+  const allPicked = allValues.length > 0 && allValues.every(v => value.includes(v));
+  return {
+    data: allValues.length ? [{ value: SELECT_ALL, label: 'Select all' }, ...data] : data,
+    value: allPicked ? [SELECT_ALL, ...value] : value,
+    onChange: (next: string[]) => {
+      const picked = next.filter(v => v !== SELECT_ALL);
+      if (next.includes(SELECT_ALL) === allPicked) onChange(picked);  // an aliyah was toggled, not Select all
+      else onChange(allPicked ? picked.filter(v => !allValues.includes(v)) : [...new Set([...allValues, ...picked])]);
+    },
+    renderPill: ({ option, value: v, onRemove, disabled }: ComboboxRenderPillInput) =>
+      v === SELECT_ALL ? null : <Pill withRemoveButton onRemove={onRemove} disabled={disabled}>{option?.label ?? v}</Pill>,
+  };
+}
+
 interface AddReadingFormProps {
   form: ManageForm;
   setField: (key: keyof ManageForm, value: ManageForm[keyof ManageForm]) => void;
@@ -90,6 +112,8 @@ interface AddReadingFormProps {
   resetForm: () => void;
   parshaOptions: SelectOption[];
   aliyahOptions: SelectOption[];
+  /** Aliyah values the parsha-based picker's "Select all" button picks. */
+  selectAllValues?: string[];
   inModal?: boolean;
 }
 
@@ -209,7 +233,7 @@ export function AddReadingForm({
   form, setField, editId, recreate, locked, msg,
   formTitle, submitLabel,
   doRecreate, submit, resetForm,
-  parshaOptions, aliyahOptions,
+  parshaOptions, aliyahOptions, selectAllValues = [],
   inModal = false,
 }: Readonly<AddReadingFormProps>) {
   const { SEFER_ORDER, SEFER_MAP, parshaIndex, TLIT, schedule, datesByParsha, holidayDates, pairs, allRows,
@@ -347,9 +371,8 @@ export function AddReadingForm({
               <MultiSelect
                 label="Aliyot"
                 placeholder={form.occasionId ? 'Select aliyot…' : '— Select Occasion first —'}
-                data={occasionAliyahOptions}
-                value={form.occasionAliyahIds.map(String)}
-                onChange={v => setField('occasionAliyahIds', v.map(Number))}
+                {...withSelectAll(occasionAliyahOptions, occasionAliyahOptions.map(o => o.value), form.occasionAliyahIds.map(String),
+                                  v => setField('occasionAliyahIds', v.map(Number)))}
                 disabled={!form.occasionId}
                 mb={12}
               />
@@ -387,9 +410,7 @@ export function AddReadingForm({
         <MultiSelect
           label="Aliyah"
           placeholder={form.parsha ? 'Select aliyot…' : '— Select Parsha first —'}
-          data={weekdayAliyahOptions}
-          value={form.aliyah}
-          onChange={v => setField('aliyah', v)}
+          {...withSelectAll(weekdayAliyahOptions, weekdayAliyahOptions.map(o => o.value), form.aliyah, v => setField('aliyah', v))}
           disabled={!form.parsha}
           mb={12}
         />
@@ -403,9 +424,7 @@ export function AddReadingForm({
           <MultiSelect
             label="Aliyah"
             placeholder={aliyahPlaceholder}
-            data={aliyahOptions}
-            value={form.aliyah}
-            onChange={v => setField('aliyah', v)}
+            {...withSelectAll(aliyahOptions, selectAllValues, form.aliyah, v => setField('aliyah', v))}
             disabled={locked || aliyahDisabled}
             mb={12}
           />

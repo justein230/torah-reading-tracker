@@ -1,6 +1,15 @@
 import { postReading, putReading, deleteReading, postSpecialReading, deleteSpecialReading } from '../api.js';
 import { toDateStr } from './format.js';
+import { fullyContains } from './verseRange.js';
 import type { ManageForm, MappedRow, ParshaPair } from '../types/index.js';
+
+/** "Select all" for a standard parsha: every aliyah, except Maftir (8) when aliyah 7 already covers it. */
+export function selectAllStandardAliyot(rows: MappedRow[]): string[] {
+  const seventh = rows.find(r => Number(r.aliyah) === 7);
+  return rows
+    .filter(r => !(Number(r.aliyah) === 8 && seventh && fullyContains(seventh, r)))
+    .map(r => String(Number(r.aliyah)));
+}
 
 export function applyFieldChange(
   f: ManageForm,

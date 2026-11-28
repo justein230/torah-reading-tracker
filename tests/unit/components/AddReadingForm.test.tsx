@@ -340,3 +340,69 @@ describe('AddReadingForm — double-parsha mismatch warning', () => {
     expect(screen.queryByText(/typically read as part of/)).not.toBeInTheDocument();
   });
 });
+
+describe('AddReadingForm — Select all aliyot', () => {
+  const weekdayAliyot = [1, 2, 3].map(n => ({ parsha: MOCK_PARSHA, aliyahNum: n, chapterStart: 1, verseStart: n, chapterEnd: 1, verseEnd: n, pseukim: 1 }));
+  const occasionAliyot = [30, 31].map(id => ({ id, occasionId: 20, isShabbatVariant: false, aliyahKey: String(id), parshaEn: 'Bereishit', chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 2, pseukim: 2 }));
+
+  function renderWith(form: Partial<ManageForm>, extra: { locked?: boolean; selectAllValues?: string[] } = {}) {
+    mockUseApp.mockReturnValue(makeCtx({ weekdayAliyot, occasionAliyot } as unknown as Parameters<typeof makeCtx>[0]));
+    const setField = vi.fn();
+    renderWithProviders(
+      <AddReadingForm
+        form={{ ...baseForm, ...form }} setField={setField}
+        editId={null} recreate={false} locked={extra.locked ?? false}
+        msg={{ text: '', error: false }} formTitle="Add Reading" submitLabel="Add"
+        doRecreate={vi.fn()} submit={vi.fn()} resetForm={vi.fn()}
+        parshaOptions={[]} aliyahOptions={[]} selectAllValues={extra.selectAllValues}
+      />,
+    );
+    return setField;
+  }
+  const openMenu = (label: string) => fireEvent.click(screen.getByLabelText(label, { selector: 'input:not([type=hidden])' }));
+  const pickSelectAll = (label: string) => { openMenu(label); fireEvent.click(screen.getByText('Select all')); };
+
+  it('selects the given standard aliyot', () => {
+    const setField = renderWith({}, { selectAllValues: ['1', '2', '7'] });
+    pickSelectAll('Aliyah');
+    expect(setField).toHaveBeenCalledWith('aliyah', ['1', '2', '7']);
+  });
+
+  it('keeps an already-picked aliyah that Select all would not pick (e.g. Maftir)', () => {
+    const setField = renderWith({ aliyah: ['8'] }, { selectAllValues: ['1', '2'] });
+    pickSelectAll('Aliyah');
+    expect(setField).toHaveBeenCalledWith('aliyah', ['1', '2', '8']);
+  });
+
+  it('shows as checked, with no pill of its own, once every aliyah is selected', () => {
+    renderWith({ aliyah: ['1', '2'] }, { selectAllValues: ['1', '2'] });
+    openMenu('Aliyah');
+    expect(screen.getByRole('option', { name: 'Select all' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByText('Select all')).toHaveLength(1);
+  });
+
+  it('unchecking it clears those aliyot but keeps any others (e.g. Maftir)', () => {
+    const setField = renderWith({ aliyah: ['1', '2', '8'] }, { selectAllValues: ['1', '2'] });
+    pickSelectAll('Aliyah');
+    expect(setField).toHaveBeenCalledWith('aliyah', ['8']);
+  });
+
+  it('deselecting one aliyah while all are picked just removes that aliyah', () => {
+    const setField = renderWith({ readingType: 'weekday', aliyah: ['1', '2', '3'] });
+    openMenu('Aliyah');
+    fireEvent.click(screen.getByRole('option', { name: /Aliyah 2/ }));
+    expect(setField).toHaveBeenCalledWith('aliyah', ['1', '3']);
+  });
+
+  it('selects all three weekday aliyot', () => {
+    const setField = renderWith({ readingType: 'weekday' });
+    pickSelectAll('Aliyah');
+    expect(setField).toHaveBeenCalledWith('aliyah', ['1', '2', '3']);
+  });
+
+  it('selects every aliyah of the chosen holiday, as numeric ids', () => {
+    const setField = renderWith({ readingType: 'holiday', occasionId: 20 });
+    pickSelectAll('Aliyot');
+    expect(setField).toHaveBeenCalledWith('occasionAliyahIds', [30, 31]);
+  });
+});

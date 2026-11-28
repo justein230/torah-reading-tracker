@@ -405,6 +405,7 @@ export default function ReadingLog() {
                   formTitle="Add Reading" submitLabel="Add Reading"
                   doRecreate={() => {}} submit={() => void crud.add.submit()} resetForm={crud.add.reset}
                   parshaOptions={crud.addOptions.parshaOptions} aliyahOptions={crud.addOptions.aliyahOptions}
+                  selectAllValues={crud.addOptions.selectAllValues}
                   inModal
                 />
               </div>
@@ -416,6 +417,7 @@ export default function ReadingLog() {
               formTitle={crud.edit.formTitle} submitLabel={crud.edit.submitLabel}
               doRecreate={crud.edit.doRecreate} submit={() => void crud.edit.submit()} resetForm={crud.edit.close}
               parshaOptions={crud.editOptions.parshaOptions} aliyahOptions={crud.editOptions.aliyahOptions}
+              selectAllValues={crud.editOptions.selectAllValues}
               inModal
             />
           </Modal>

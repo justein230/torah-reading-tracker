@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { validateForm, saveReading, saveDoubleParsha, applyFieldChange, submitReading } from '../../src/utils/manage-utils.js';
+import { validateForm, saveReading, saveDoubleParsha, applyFieldChange, submitReading, selectAllStandardAliyot } from '../../src/utils/manage-utils.js';
 import type { ManageForm, MappedRow, ParshaPair } from '../../src/types/index.js';
 
 vi.mock('../../src/api.js', () => ({
@@ -211,5 +211,25 @@ describe('submitReading', () => {
     await submit(form({ parsha: 'Bereishit', aliyah: ['1'], occasion: '', location: '' }));
     expect(refresh).toHaveBeenCalledOnce();
     expect(refreshSpecial).not.toHaveBeenCalled();
+  });
+});
+
+describe('selectAllStandardAliyot', () => {
+  const row = (aliyah: number, chapterStart: number, verseStart: number, chapterEnd: number, verseEnd: number) =>
+    ({ aliyah: String(aliyah), chapterStart, verseStart, chapterEnd, verseEnd }) as MappedRow;
+  const firstSix = [1, 2, 3, 4, 5, 6].map(n => row(n, n, 1, n, 10));
+
+  it('leaves out Maftir when aliyah 7 fully covers it', () => {
+    const rows = [...firstSix, row(7, 7, 1, 7, 20), row(8, 7, 15, 7, 20)];
+    expect(selectAllStandardAliyot(rows)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+  });
+
+  it('includes Maftir when it reads past the end of aliyah 7', () => {
+    const rows = [...firstSix, row(7, 7, 1, 7, 20), row(8, 7, 15, 8, 3)];
+    expect(selectAllStandardAliyot(rows)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+  });
+
+  it('returns every aliyah when the parsha has no Maftir row', () => {
+    expect(selectAllStandardAliyot([...firstSix, row(7, 7, 1, 7, 20)])).toEqual(['1', '2', '3', '4', '5', '6', '7']);
   });
 });
