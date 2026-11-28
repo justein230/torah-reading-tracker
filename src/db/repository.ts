@@ -127,6 +127,17 @@ async function insertId(insert: () => PromiseLike<Array<{ id: number }>> | Array
 type ReadingTable = typeof readings | typeof specialReadings | typeof weekdayReadings | typeof hosafotReadings;
 type DatedNoteTable = typeof weekdayReadings | typeof hosafotReadings;
 
+// The four tables a session spans, keyed as in SessionIds and PutSessionBody.
+const SESSION_TABLES: ReadonlyArray<{ key: keyof SessionIds; table: ReadingTable; label: string }> = [
+  { key: 'readings', table: readings,        label: 'Reading' },
+  { key: 'special',  table: specialReadings, label: 'Special reading' },
+  { key: 'weekday',  table: weekdayReadings, label: 'Weekday reading' },
+  { key: 'hosafot',  table: hosafotReadings, label: 'Hosafah reading' },
+];
+
+const sessionIdsBy = (ids: (key: keyof SessionIds) => number[]): SessionIds =>
+  ({ readings: ids('readings'), special: ids('special'), weekday: ids('weekday'), hosafot: ids('hosafot') });
+
 export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Transact) {
   // 404s unless every id is a row of `table`.
   async function assertAllFound(table: ReadingTable, ids: number[], label: string): Promise<void> {
@@ -137,6 +148,14 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
 
   async function removeAll(table: ReadingTable, ids: number[]): Promise<void> {
     if (ids.length) await db.delete(table).where(inArray(table.id, ids)).run();
+  }
+
+  async function assertSessionRowsFound(ids: SessionIds): Promise<void> {
+    for (const { key, table, label } of SESSION_TABLES) await assertAllFound(table, ids[key], label);
+  }
+
+  async function removeSessionRows(ids: SessionIds): Promise<void> {
+    for (const { key, table } of SESSION_TABLES) await removeAll(table, ids[key]);
   }
 
   async function aliyahIdsOf(readingIds: number[]): Promise<number[]> {
@@ -270,7 +289,12 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
       return { id };
     },
 
-    deleteReading: (id: number) => removeById(readings, id, 'Reading'),
+    // Deleting an aliyah's counted read hands its place to the earliest re-read (see ensureCountedReading).
+    deleteReading: (id: number) => transact(async () => {
+      const aliyahIds = await aliyahIdsOf([id]);
+      await removeById(readings, id, 'Reading');
+      await ensureCountedReading(aliyahIds);
+    }),
 
     // ── special (occasion) readings ─────────────────────────────────────────
 
@@ -350,14 +374,13 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
 
     async putSession(body: PutSessionBody): Promise<void> {
       requireFields(body, ['date_read']);
-      const empty = { keep: [], remove: [], add: [] };
       const { date_read, occasion, location } = body;
-      const std = body.readings ?? empty, special = body.special ?? empty, weekday = body.weekday ?? empty;
-      const hosafot = { ...empty, ...body.hosafot };
+      const adds = { readings: body.readings?.add ?? [], special: body.special?.add ?? [], weekday: body.weekday?.add ?? [], hosafot: [] };
+      const keep   = sessionIdsBy(k => body[k]?.keep   ?? []);
+      const remove = sessionIdsBy(k => body[k]?.remove ?? []);
 
-      const changes = [std, special, weekday, hosafot];
-      if (changes.some(c => c.keep.some(id => c.remove.includes(id)))) throw new RepoError(400, 'A reading cannot be both kept and removed');
-      if (changes.every(c => c.keep.length + c.add.length === 0)) throw new RepoError(400, 'A session needs at least one aliyah; delete it instead');
+      if (SESSION_TABLES.some(({ key }) => keep[key].some(id => remove[key].includes(id)))) throw new RepoError(400, 'A reading cannot be both kept and removed');
+      if (SESSION_TABLES.every(({ key }) => keep[key].length + adds[key].length === 0)) throw new RepoError(400, 'A session needs at least one aliyah; delete it instead');
 
       // Omitted occasion/location: each row keeps its own. readings stores the occasion text as
       // `occasion`; the other tables call the same text `note`.
@@ -367,46 +390,28 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
       const noteCols    = { dateRead: date_read, ...cleanedDetails(asNote) };
 
       await transact(async () => {
-        await assertAllFound(readings,        [...std.keep, ...std.remove],         'Reading');
-        await assertAllFound(specialReadings, [...special.keep, ...special.remove], 'Special reading');
-        await assertAllFound(weekdayReadings, [...weekday.keep, ...weekday.remove], 'Weekday reading');
-        await assertAllFound(hosafotReadings, [...hosafot.keep, ...hosafot.remove], 'Hosafah reading');
-        const touchedAliyot = await aliyahIdsOf([...std.keep, ...std.remove]);
+        await assertSessionRowsFound(sessionIdsBy(k => [...keep[k], ...remove[k]]));
+        const touchedAliyot = await aliyahIdsOf([...keep.readings, ...remove.readings]);
 
         // Remove first, so a kept or added row may take the date a removed one held.
-        await removeAll(readings,        std.remove);
-        await removeAll(specialReadings, special.remove);
-        await removeAll(weekdayReadings, weekday.remove);
-        await removeAll(hosafotReadings, hosafot.remove);
-
-        await updateKept(readings,        std.keep,     readingCols);
-        await updateKept(specialReadings, special.keep, noteCols);
-        await updateKept(weekdayReadings, weekday.keep, noteCols);
-        await updateKept(hosafotReadings, hosafot.keep, noteCols);
+        await removeSessionRows(remove);
+        for (const { key, table } of SESSION_TABLES) await updateKept(table, keep[key], key === 'readings' ? readingCols : noteCols);
         await ensureCountedReading(touchedAliyot);
 
-        for (const a of std.add)     await repo.postReading({ ...a, date_read, ...given });
-        for (const a of special.add) await repo.postSpecialReading({ ...a, date_read, ...asNote });
-        for (const a of weekday.add) await repo.postWeekdayReading({ ...a, date_read, ...asNote });
+        for (const a of adds.readings) await repo.postReading({ ...a, date_read, ...given });
+        for (const a of adds.special)  await repo.postSpecialReading({ ...a, date_read, ...asNote });
+        for (const a of adds.weekday)  await repo.postWeekdayReading({ ...a, date_read, ...asNote });
       });
     },
 
     async deleteSession(ids: SessionIds): Promise<void> {
       // Bodies arrive over HTTP, so a table may be missing altogether.
-      const all: SessionIds = { readings: ids.readings ?? [], special: ids.special ?? [], weekday: ids.weekday ?? [], hosafot: ids.hosafot ?? [] };
-      if (!all.readings.length && !all.special.length && !all.weekday.length && !all.hosafot.length) {
-        throw new RepoError(400, 'No readings to delete');
-      }
+      const all = sessionIdsBy(k => ids[k] ?? []);
+      if (SESSION_TABLES.every(({ key }) => !all[key].length)) throw new RepoError(400, 'No readings to delete');
       await transact(async () => {
-        await assertAllFound(readings,        all.readings, 'Reading');
-        await assertAllFound(specialReadings, all.special,  'Special reading');
-        await assertAllFound(weekdayReadings, all.weekday,  'Weekday reading');
-        await assertAllFound(hosafotReadings, all.hosafot,  'Hosafah reading');
+        await assertSessionRowsFound(all);
         const touchedAliyot = await aliyahIdsOf(all.readings);
-        await removeAll(readings,        all.readings);
-        await removeAll(specialReadings, all.special);
-        await removeAll(weekdayReadings, all.weekday);
-        await removeAll(hosafotReadings, all.hosafot);
+        await removeSessionRows(all);
         await ensureCountedReading(touchedAliyot);
       });
     },

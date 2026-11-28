@@ -1,4 +1,8 @@
 import { weekdayService, occasionService, type Service } from './logEntries.js';
+import {
+  standardAliyahOptions, doubleParshaOptions, doubleParshaComponents, weekdayAliyahLabel, occasionAliyahLabel,
+  type AliyahOption,
+} from './aliyahOptions.js';
 import type {
   ReadingRecord, SpecialReadingRecord, MappedWeekdayAliyah, MappedHosafah, MappedRow, MappedOccasionAliyah,
   ParshaPair, PutSessionBody, SessionIds,
@@ -8,22 +12,16 @@ import type {
 // the four reading tables. Nothing stores it: it is rebuilt here from the records, edited as a whole,
 // and turned back into per-table keep/remove/add lists for the repository's putSession.
 
-/** Every record of one session, per table. */
-export interface SessionRecords {
-  date:     string;
-  service:  Service;
-  readings: ReadingRecord[];
-  special:  SpecialReadingRecord[];
-  weekday:  MappedWeekdayAliyah[];
-  hosafot:  MappedHosafah[];
-}
-
+/** Records of the four reading tables. */
 export interface SessionSources {
   readings: ReadingRecord[];
   special:  SpecialReadingRecord[];
   weekday:  MappedWeekdayAliyah[];
   hosafot:  MappedHosafah[];
 }
+
+/** Every record of one session, per table. */
+export type SessionRecords = SessionSources & { date: string; service: Service };
 
 /** Picks one session's records out of everything recorded. Standard readings are always the morning's. */
 export function collectSessionRecords(date: string, service: Service, src: SessionSources): SessionRecords {
@@ -56,7 +54,7 @@ export function sessionIds(s: SessionRecords): SessionIds {
 
 // ── aliyah sections ───────────────────────────────────────────────────────────
 
-export interface SectionOption { value: string; label: string; disabled?: boolean }
+export type SectionOption = AliyahOption;
 
 /**
  * One aliyah picker in the session form. Each parsha, double-parsha pair, holiday (with its Shabbat
@@ -78,43 +76,10 @@ export interface SectionLookups {
   TLIT:           Record<string, string>;
 }
 
-const verses = (r: { chapterStart: number; verseStart: number; chapterEnd: number; verseEnd: number }) =>
-  `${r.chapterStart}:${r.verseStart}–${r.chapterEnd}:${r.verseEnd}`;
-
 function pushTo(map: Record<string, number[]>, key: string, id: number): void {
   const ids = map[key] ?? [];
   ids.push(id);
   map[key] = ids;
-}
-
-/** A parsha's aliyot, 1–7 plus Maftir, as picker options. */
-export function standardAliyahOptions(allRows: MappedRow[], parsha: string): SectionOption[] {
-  return allRows.filter(r => r.parsha === parsha)
-    .sort((a, b) => Number(a.aliyah) - Number(b.aliyah))
-    .map(r => {
-      const n = Number(r.aliyah);
-      const name = n === 8 ? 'Maftir (M)' : `Aliyah ${n}`;
-      return { value: String(n), label: `${name}  —  ${verses(r)} (${r.pseukim} v.)` };
-    });
-}
-
-/** The aliyot (parsha + number) that make up each combined aliyah of a double parsha. */
-export function doubleParshaComponents(allRows: MappedRow[], pair: ParshaPair, combinedAliyah: number): MappedRow[] {
-  return allRows.filter(r => r.pairNameEn === pair.name_en && r.combinedAliyah === combinedAliyah)
-    .sort((a, b) => a.chapterStart - b.chapterStart || a.verseStart - b.verseStart);
-}
-
-/** A double parsha's combined aliyot as picker options, each labelled with the verses it spans. */
-export function doubleParshaOptions(allRows: MappedRow[], pair: ParshaPair): SectionOption[] {
-  const combined = [...new Set(allRows.filter(r => r.pairNameEn === pair.name_en && r.combinedAliyah != null).map(r => r.combinedAliyah as number))]
-    .sort((a, b) => a - b);
-  return combined.map(n => {
-    const parts = doubleParshaComponents(allRows, pair, n);
-    const first = parts[0], last = parts.at(-1);
-    const pseukim = parts.reduce((s, r) => s + r.pseukim, 0);
-    const span = first && last ? `  —  ${first.chapterStart}:${first.verseStart}–${last.chapterEnd}:${last.verseEnd} (${pseukim} v.)` : '';
-    return { value: String(n), label: `Aliyah ${n}${span}` };
-  });
 }
 
 function readingSections(records: ReadingRecord[], lk: SectionLookups): SessionSection[] {
@@ -155,7 +120,7 @@ function holidaySections(records: SpecialReadingRecord[], lk: SectionLookups): S
     kind: 'holiday', key, title: h.title, current: h.current,
     options: lk.occasionAliyot
       .filter(oa => oa.occasionId === h.occasionId && oa.isShabbatVariant === h.isShabbatVariant)
-      .map(oa => ({ value: String(oa.id), label: `Aliyah ${oa.aliyahKey}  —  ${oa.parshaEn} ${verses(oa)} (${oa.pseukim} v.)` })),
+      .map(oa => ({ value: String(oa.id), label: occasionAliyahLabel(oa) })),
   }));
 }
 
@@ -174,7 +139,7 @@ function weekdaySections(records: MappedWeekdayAliyah[], lk: SectionLookups): Se
       const readNote = readElsewhere ? '  ·  read ' + wa.dateRead : '';
       return {
         value:    String(wa.id),
-        label:    `Aliyah ${wa.aliyahNum}  —  ${verses(wa)} (${wa.pseukim} v.)${readNote}`,
+        label:    weekdayAliyahLabel(wa) + readNote,
         disabled: readElsewhere,
       };
     }),

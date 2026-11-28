@@ -158,6 +158,29 @@ describe('standard readings', () => {
     expect(one('SELECT COUNT(*) AS n FROM readings').n).toBe(0);
     expect(await rejection(repo.deleteReading(id))).toMatchObject({ status: 404 });
   });
+
+  // Only a standard/double_parsha row counts an aliyah as read, so deleting that row while re-reads
+  // remain must hand the count to the earliest of them.
+  it('hands the counted reading to the earliest re-read when it is deleted', async () => {
+    const a = aliyah();
+    const { id } = await repo.postReading({ ...a, date_read: '2025-01-01' });
+    await repo.postReading({ ...a, date_read: '2025-03-01' });
+    await repo.postReading({ ...a, date_read: '2025-02-01' });
+    await repo.deleteReading(id);
+    expect(raw.prepare('SELECT date_read, reading_type FROM readings ORDER BY date_read').all()).toEqual([
+      { date_read: '2025-02-01', reading_type: 'standard' },
+      { date_read: '2025-03-01', reading_type: 'additional' },
+    ]);
+    expect((await repo.fetchAliyot())[0]).toMatchObject({ orig: '2025-02-01' });
+  });
+
+  it('leaves the counted reading alone when a re-read is deleted', async () => {
+    const a = aliyah();
+    await repo.postReading({ ...a, date_read: '2025-01-01' });
+    const { id } = await repo.postReading({ ...a, date_read: '2025-02-01' });
+    await repo.deleteReading(id);
+    expect(raw.prepare('SELECT date_read, reading_type FROM readings').all()).toEqual([{ date_read: '2025-01-01', reading_type: 'standard' }]);
+  });
 });
 
 describe('special readings', () => {

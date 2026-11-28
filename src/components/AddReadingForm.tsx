@@ -7,6 +7,7 @@ import { fmtDate, toDateStr } from '../utils/format.js';
 import { getTodayStr } from '../api.js';
 import { pickAutofillDate, weekdayReadingDates, type AutofillDirection } from '../utils/autofillDate.js';
 import { buildGroupedOptions } from '../utils/form-options.js';
+import { weekdayAliyahLabel, occasionAliyahLabel } from '../utils/aliyahOptions.js';
 import { CATEGORY_LABELS_FORM } from '../constants.js';
 import { ParshaField } from './shared/ParshaField.js';
 import { useParshaForDate, type ParshaForDate } from '../hooks/useParshaForDate.js';
@@ -257,10 +258,7 @@ export function AddReadingForm({
     ? weekdayAliyot
         .filter(wa => wa.parsha === form.parsha)
         .sort((a, b) => a.aliyahNum - b.aliyahNum)
-        .map(wa => ({
-          value: String(wa.aliyahNum),
-          label: `Aliyah ${wa.aliyahNum}  —  ${wa.chapterStart}:${wa.verseStart}–${wa.chapterEnd}:${wa.verseEnd} (${wa.pseukim} v.)`,
-        }))
+        .map(wa => ({ value: String(wa.aliyahNum), label: weekdayAliyahLabel(wa) }))
     : [];
 
   const pairOptions = pairs.map(p => ({ value: String(p.id), label: `${p.name}  —  ${p.name_en}` }));
@@ -271,10 +269,7 @@ export function AddReadingForm({
   const occasionAliyahOptions: SelectOption[] = form.occasionId
     ? occasionAliyot
         .filter(oa => oa.occasionId === form.occasionId && oa.isShabbatVariant === form.isShabbatVariant)
-        .map(oa => ({
-          value: String(oa.id),
-          label: `Aliyah ${oa.aliyahKey}  —  ${oa.parshaEn} ${oa.chapterStart}:${oa.verseStart}–${oa.chapterEnd}:${oa.verseEnd} (${oa.pseukim} v.)`,
-        }))
+        .map(oa => ({ value: String(oa.id), label: occasionAliyahLabel(oa) }))
     : [];
 
   const aliyahPlaceholder = getAliyahPlaceholder(isDouble, form.pairId, form.parsha);

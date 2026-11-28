@@ -6,6 +6,7 @@ import { fetchReadings, deleteReading, deleteSpecialReading, deleteWeekdayReadin
 import { validateForm, submitReading, applyFieldChange } from '../utils/manage-utils.js';
 import { fmtAliyah, fmtLongDate, toDateStr } from '../utils/format.js';
 import { buildGroupedOptions } from '../utils/form-options.js';
+import { standardAliyahOptions, doubleParshaOptions, type AliyahOption } from '../utils/aliyahOptions.js';
 import type { ManageForm, MappedRow, ParshaPair, ReadingRecord, SpecialReadingRecord, MappedWeekdayAliyah, MappedHosafah } from '../types/index.js';
 import {
   collectSessionRecords, buildSessionSections, sessionDetails, initialPicks, diffSession, editKeepsAnAliyah, sessionIds, sessionAliyahCount,
@@ -101,24 +102,9 @@ function buildFormOptions(
     p => ({ value: p, label: `${p}  —  ${TLIT[p] ?? ''}` }),
   );
 
-  let aliyahOptions: { value: string; label: string }[] = [];
-  if (form.readingType === 'double_parsha' && activePair) {
-    const combined = [...new Set(allRows.filter(r => r.pairNameEn === activePair.name_en && r.combinedAliyah != null).map(r => r.combinedAliyah as number))].sort((a, b) => a - b);
-    aliyahOptions = combined.map(n => {
-      const parts = allRows.filter(r => r.pairNameEn === activePair.name_en && r.combinedAliyah === n)
-        .sort((a, b) => a.chapterStart - b.chapterStart || a.verseStart - b.verseStart);
-      const pseukim = parts.reduce((s, r) => s + r.pseukim, 0);
-      const first = parts[0], last = parts.at(-1);
-      const verses = first && last ? `  —  ${first.chapterStart}:${first.verseStart}–${last.chapterEnd}:${last.verseEnd} (${pseukim} v.)` : '';
-      return { value: String(n), label: `Aliyah ${n}${verses}` };
-    });
-  } else if (form.parsha) {
-    aliyahOptions = allRows.filter(r => r.parsha === form.parsha).sort((a, b) => Number(a.aliyah) - Number(b.aliyah)).map(r => {
-      const n = Number(r.aliyah);
-      const baseLabel = n === 8 ? 'Maftir (M)' : `Aliyah ${n}`;
-      return { value: String(n), label: `${baseLabel}  —  ${r.chapterStart}:${r.verseStart}–${r.chapterEnd}:${r.verseEnd} (${r.pseukim} v.)` };
-    });
-  }
+  let aliyahOptions: AliyahOption[] = [];
+  if (form.readingType === 'double_parsha' && activePair) aliyahOptions = doubleParshaOptions(allRows, activePair);
+  else if (form.parsha)                                  aliyahOptions = standardAliyahOptions(allRows, form.parsha);
 
   return { parshaOptions, aliyahOptions };
 }
