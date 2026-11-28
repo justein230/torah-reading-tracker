@@ -6,27 +6,33 @@ import { GridLegend } from './GridLegend.js';
 import { SeferSection } from './shared/SeferSection.js';
 import { ParshaRow } from './shared/ParshaRow.js';
 import { aliyahCellStyle, aliyahState, fmtPct, groupBy } from '../utils/format.js';
-import { isAliyahRead, isAliyahPartial, isAliyahFuturePartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim } from '../compute.js';
+import { isAliyahRead, isAliyahPartial, isAliyahFuturePartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, PAIR_MAFTIR } from '../compute.js';
 import type { MappedRow, ParshaPair } from '../types/index.js';
 import './Grid.css';
 
-const ALIYOT = [1, 2, 3, 4, 5, 6, 7];
+// Aliyot 1–7 make up the counts and pseukim totals. The maftir gets a column but lies inside
+// aliyah 7, so counting it would double-count, as in the standard grid.
+const COUNTED_ALIYOT = [1, 2, 3, 4, 5, 6, 7];
+const COLUMNS        = [...COUNTED_ALIYOT, PAIR_MAFTIR];
 
 interface DoubleCellProps {
   readonly rows: MappedRow[];
+  /** Rows whose double-parsha reading also reads this one (combined aliyah 7, for the maftir). */
+  readonly coveringRows: MappedRow[];
   readonly color: string;
   readonly pairNameHeb: string;
   readonly pairNameEn: string;
   readonly aliyahNum: number;
   readonly pairTotalPseukim: number;
-  readonly showDoublePairTip: (e: React.MouseEvent | React.TouchEvent, heb: string, en: string, num: number, rows: MappedRow[], color: string, pairTotalPseukim: number) => void;
+  readonly showDoublePairTip: (e: React.MouseEvent | React.TouchEvent, heb: string, en: string, num: number, rows: MappedRow[], color: string, pairTotalPseukim: number, coveringRows: MappedRow[]) => void;
   readonly handlers: CellHandlers;
 }
 
-function DoubleCell({ rows, color, pairNameHeb, pairNameEn, aliyahNum, pairTotalPseukim, showDoublePairTip, handlers }: DoubleCellProps) {
-  const isReadPast   = isAliyahRead(rows);
-  const isReadFuture = !isReadPast && rows.some(r => r.readAsDouble && r.isReadFuture);
-  const hasReread    = isReadPast && rows.some(r => r.readAsDouble && r.hasFuture);
+function DoubleCell({ rows, coveringRows, color, pairNameHeb, pairNameEn, aliyahNum, pairTotalPseukim, showDoublePairTip, handlers }: DoubleCellProps) {
+  const readingRows  = [...rows, ...coveringRows];
+  const isReadPast   = isAliyahRead(readingRows);
+  const isReadFuture = !isReadPast && readingRows.some(r => r.readAsDouble && r.isReadFuture);
+  const hasReread    = isReadPast && readingRows.some(r => r.readAsDouble && r.hasFuture);
 
   const state = aliyahState({ isReadPast, isReadFuture, partialOrig: isAliyahPartial(rows), futurePartialOrig: isAliyahFuturePartial(rows) });
   const { bg, border, dashed } = aliyahCellStyle(state, color);
@@ -34,7 +40,7 @@ function DoubleCell({ rows, color, pairNameHeb, pairNameEn, aliyahNum, pairTotal
   return (
     <TouchAwareCell
       bg={bg} border={border} dashed={dashed}
-      onShowTip={e => showDoublePairTip(e, pairNameHeb, pairNameEn, aliyahNum, rows, color, pairTotalPseukim)}
+      onShowTip={e => showDoublePairTip(e, pairNameHeb, pairNameEn, aliyahNum, rows, color, pairTotalPseukim, coveringRows)}
       handlers={handlers}
     >
       {hasReread && <span className="reread-dot" />}
@@ -87,10 +93,10 @@ export default function DoubleParshaGrid() {
           const { en, color } = seferMeta;
           const seferPairs = pairsBySefer.get(s) ?? [];
 
-          const totalAliyot  = seferPairs.length * ALIYOT.length;
-          const readAliyot   = seferPairs.reduce((sum, pair) => sum + countReadAliyot(pairRows[pair.name] ?? {}, ALIYOT), 0);
-          const totalPseukim = seferPairs.reduce((sum, pair) => sum + computePairTotalPseukim(pairRows[pair.name] ?? {}, ALIYOT), 0);
-          const readPseukim  = seferPairs.reduce((sum, pair) => sum + computePairReadPseukim(pairRows[pair.name] ?? {}, ALIYOT), 0);
+          const totalAliyot  = seferPairs.length * COUNTED_ALIYOT.length;
+          const readAliyot   = seferPairs.reduce((sum, pair) => sum + countReadAliyot(pairRows[pair.name] ?? {}, COUNTED_ALIYOT), 0);
+          const totalPseukim = seferPairs.reduce((sum, pair) => sum + computePairTotalPseukim(pairRows[pair.name] ?? {}, COUNTED_ALIYOT), 0);
+          const readPseukim  = seferPairs.reduce((sum, pair) => sum + computePairReadPseukim(pairRows[pair.name] ?? {}, COUNTED_ALIYOT), 0);
           const aPct         = fmtPct(readAliyot, totalAliyot, 1);
 
           return (
@@ -98,13 +104,14 @@ export default function DoubleParshaGrid() {
               key={s}
               title={<><span className="hebrew heb" style={{ color }}>{s}</span><span className="eng">{en}</span></>}
               badge={<>{readAliyot}/{totalAliyot} Aliyot &bull; {readPseukim}/{totalPseukim} Pseukim &bull; {aPct}%</>}
-              columnKeys={ALIYOT}
+              columnKeys={COLUMNS}
+              renderColumnLabel={a => a === PAIR_MAFTIR ? 'M' : String(a)}
             >
               {seferPairs.map(pair => {
                 const caMap           = pairRows[pair.name] ?? {};
-                const pairTotalPs     = computePairTotalPseukim(caMap, ALIYOT);
-                const pairReadCount   = countReadAliyot(caMap, ALIYOT);
-                const pairPct         = fmtPct(pairReadCount, ALIYOT.length, 0);
+                const pairTotalPs     = computePairTotalPseukim(caMap, COUNTED_ALIYOT);
+                const pairReadCount   = countReadAliyot(caMap, COUNTED_ALIYOT);
+                const pairPct         = fmtPct(pairReadCount, COUNTED_ALIYOT.length, 0);
                 return (
                 <ParshaRow
                   key={pair.id}
@@ -115,10 +122,11 @@ export default function DoubleParshaGrid() {
                     </span>
                   }
                 >
-                  {ALIYOT.map(ca => (
+                  {COLUMNS.map(ca => (
                     <DoubleCell
                       key={ca}
                       rows={caMap[ca] ?? []}
+                      coveringRows={pairCoveringRows(caMap, ca)}
                       color={color}
                       pairNameHeb={pair.name}
                       pairNameEn={pair.name_en}

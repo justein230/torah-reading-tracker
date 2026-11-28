@@ -154,6 +154,22 @@ describe('doublePairTip', () => {
     expect(value(tip, 'Scheduled Partial')).toBe(fmtDate('2026-01-01'));
   });
 
+  it('names combined aliyah 8 Maftir', () => {
+    const tip = doublePairTip('ניצבים-וילך', 'Nitzavim-Vayeilech', 8, [row({ aliyah: 8 })], '#123456', 40, TLIT);
+    expect(tip._aliyah).toBe('Maftir');
+    expect(value(tip, 'Aliyah')).toBe('Maftir');
+  });
+
+  it('takes the Read / Upcoming date from covering rows, e.g. combined aliyah 7 for the maftir', () => {
+    const maftir  = [row({ aliyah: 8, readAsDouble: false, isReadPast: false, orig: '' })];
+    const read7   = [row({ aliyah: 7, readAsDouble: true, orig: '2024-03-16' })];
+    const tip = doublePairTip('ניצבים-וילך', 'Nitzavim-Vayeilech', 8, maftir, '#123456', 40, TLIT, read7);
+    expect(value(tip, 'Read')).toBe(fmtDate('2024-03-16'));
+    expect(keys(tip)).not.toContain('Partial read');
+    // The covering rows' pseukim and aliyot are not this aliyah's.
+    expect(value(tip, 'Regular Aliyot')).toBe('Noach 8');
+  });
+
   it('merges re-read dates across rows without duplicates', () => {
     const tip = build([row({ futDates: ['2026-01-01', '2027-01-01'] }), row({ futDates: ['2026-01-01'] })]);
     expect(value(tip, 'Re-read on')).toBe(`${fmtDate('2026-01-01')}, ${fmtDate('2027-01-01')}`);

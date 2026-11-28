@@ -66,8 +66,9 @@ export function useAliyahTooltip() {
     rows: MappedRow[],
     color: string,
     pairTotalPseukim: number,
+    coveringRows: MappedRow[] = [],
   ) => {
-    show(e, doublePairTip(pairNameHeb, pairNameEn, combinedAliyahNum, rows, color, pairTotalPseukim, TLIT));
+    show(e, doublePairTip(pairNameHeb, pairNameEn, combinedAliyahNum, rows, color, pairTotalPseukim, TLIT, coveringRows));
   }, [show, TLIT]);
 
   const showWeekdayTip = useCallback((e: React.MouseEvent | React.TouchEvent, wa: MappedWeekdayAliyah, coveredBy?: { date: string; label: string }) => {

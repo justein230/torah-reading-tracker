@@ -57,6 +57,13 @@
       "when": 1791516399805,
       "tag": "0007_app_meta",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795907001382,
+      "tag": "0008_double_parsha_maftir",
+      "breakpoints": true
     }
   ]
 }

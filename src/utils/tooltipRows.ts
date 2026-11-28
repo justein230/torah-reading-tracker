@@ -75,7 +75,11 @@ export function weekdayTip(
   return { _color: wa.seferColor, _tlit: wa.parshaEn, _aliyah: `Weekday ${wa.aliyahNum}`, _tipRows: rows };
 }
 
-/** One combined aliyah of a double parsha, made of the individual `rows` it covers. */
+/**
+ * One combined aliyah of a double parsha, made of the individual `rows` it covers. `coveringRows`
+ * are rows whose double reading also reads this one (combined aliyah 7, for the maftir), so their
+ * read and upcoming dates count as this aliyah's.
+ */
 export function doublePairTip(
   pairNameHeb: string,
   pairNameEn: string,
@@ -84,22 +88,24 @@ export function doublePairTip(
   color: string,
   pairTotalPseukim: number,
   tlit: Record<string, string>,
+  coveringRows: MappedRow[] = [],
 ): TipData {
+  const readingRows   = [...rows, ...coveringRows];
   const torahPct      = rows.reduce((s, r) => s + r.pct, 0).toFixed(2);
   const aliyahPseukim = rows.reduce((s, r) => s + r.pseukim, 0);
   const first = rows[0];
   const last  = rows.at(-1);
   const tipRows: TipRow[] = [
     { k: 'Double Parsha',      hebrew: pairNameHeb, suffix: ` (${pairNameEn})` },
-    { k: 'Aliyah',             v: combinedAliyahNum },
+    { k: 'Aliyah',             v: combinedAliyahNum === 8 ? fmtAliyah(combinedAliyahNum) : combinedAliyahNum },
     { k: 'Pseukim',            v: aliyahPseukim },
     { k: '% of Double Parsha', v: pairTotalPseukim ? fmtPct(aliyahPseukim, pairTotalPseukim, 1) + '%' : '—' },
     { k: '% of Torah',         v: `${torahPct}%` },
     { k: 'Verses',             v: first && last ? `${first.chapterStart}:${first.verseStart}–${last.chapterEnd}:${last.verseEnd}` : '—' },
   ];
 
-  const firstRead   = rows.find(r => r.readAsDouble && r.isReadPast);
-  const firstFuture = rows.find(r => r.readAsDouble && r.isReadFuture);
+  const firstRead   = readingRows.find(r => r.readAsDouble && r.isReadPast);
+  const firstFuture = readingRows.find(r => r.readAsDouble && r.isReadFuture);
   if (firstRead)   tipRows.push(dateRow('Read', firstRead.orig));
   if (firstFuture) tipRows.push(dateRow('Upcoming', firstFuture.orig));
   if (!firstRead && !firstFuture) {
@@ -112,5 +118,5 @@ export function doublePairTip(
   const rereadDates = [...new Set(rows.flatMap(r => r.futDates))].sort((a, b) => a.localeCompare(b));
   if (rereadDates.length) tipRows.push(rereadRow(rereadDates));
   tipRows.push({ k: 'Regular Aliyot', v: rows.map(r => `${tlit[r.parsha] ?? r.parsha} ${r.aliyah}`).join(', ') });
-  return { _color: color, _tlit: pairNameEn, _aliyah: `Aliyah ${combinedAliyahNum}`, _tipRows: tipRows };
+  return { _color: color, _tlit: pairNameEn, _aliyah: fmtAliyah(combinedAliyahNum), _tipRows: tipRows };
 }

@@ -128,6 +128,21 @@ describe('planDemoReadings', () => {
     }
   });
 
+  it('complete: a double week read in full reads the pair\'s maftir as part of the double', () => {
+    const unit = new Map(ref.aliyot.map(a => [`${a.parsha}|${a.aliyah}`, a]));
+    const doubles = groupBy(plans.complete.readings.filter(r => r.reading_type === 'double_parsha'), r => r.date_read);
+    let fullWeeks = 0;
+    for (const [, rows] of doubles) {
+      const combined = new Set(rows.map(r => unit.get(`${r.parsha}|${r.aliyah}`)!.combinedAliyah));
+      if (![1, 2, 3, 4, 5, 6, 7].every(n => combined.has(n))) continue;
+      fullWeeks++;
+      const maftir = rows.find(r => r.aliyah === 8);
+      expect(maftir).toMatchObject({ pair_id: rows[0]!.pair_id });
+      expect(unit.get(`${maftir!.parsha}|8`)!.combinedAliyah).toBe(8);
+    }
+    expect(fullWeeks).toBeGreaterThan(0);
+  });
+
   it('complete: every aliyah read by the as-of date', () => {
     expect(plannedRead(plans.complete).size).toBe(378);
   });

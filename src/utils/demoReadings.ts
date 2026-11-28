@@ -215,7 +215,7 @@ function shabbatotBetween(cal: DemoCalendar, ref: DemoReference, from: string, t
 /**
  * Plans the readings of one Shabbat. A single parsha is read as aliyot 1–8; a combined week reads
  * the pair's combined aliyot 1–7 (each posted as the individual aliyot it spans, like the app's
- * double-parsha form) with the second parsha's maftir.
+ * double-parsha form) and its maftir, combined aliyah 8.
  */
 function planShabbat(b: PlanBuilder, rand: Rand, s: Shabbat, ref: DemoReference, full: boolean): void {
   const extra = b.where();
@@ -227,13 +227,9 @@ function planShabbat(b: PlanBuilder, rand: Rand, s: Shabbat, ref: DemoReference,
     }
     return;
   }
-  const combined = full ? [1, 2, 3, 4, 5, 6, 7] : someAliyot(rand, 7);
+  const combined = full ? [1, 2, 3, 4, 5, 6, 7, 8] : someAliyot(rand, 7);
   for (const a of ref.aliyot.filter(r => r.pairId === s.pairId && combined.includes(r.combinedAliyah ?? -1))) {
     b.reading({ parsha: a.parsha, aliyah: a.aliyah, date_read: s.date, reading_type: 'double_parsha', pair_id: s.pairId, ...extra });
-  }
-  if (full) {
-    const maftir = ref.aliyot.find(a => a.parshaId === s.parshaIds[1] && a.aliyah === 8);
-    if (maftir) b.reading({ parsha: maftir.parsha, aliyah: 8, date_read: s.date, ...extra });
   }
 }
 

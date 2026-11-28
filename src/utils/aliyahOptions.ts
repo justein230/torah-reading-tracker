@@ -9,14 +9,16 @@ interface VerseSpan { chapterStart: number; verseStart: number; chapterEnd: numb
 
 export const verses = (r: VerseSpan): string => `${r.chapterStart}:${r.verseStart}–${r.chapterEnd}:${r.verseEnd}`;
 
+/** An aliyah's name in a picker: aliyah 8 is the maftir. */
+const aliyahOptionName = (n: number): string => (n === 8 ? 'Maftir (M)' : `Aliyah ${n}`);
+
 /** A parsha's aliyot, 1–7 plus Maftir, as picker options. */
 export function standardAliyahOptions(allRows: MappedRow[], parsha: string): AliyahOption[] {
   return allRows.filter(r => r.parsha === parsha)
     .sort((a, b) => Number(a.aliyah) - Number(b.aliyah))
     .map(r => {
       const n = Number(r.aliyah);
-      const name = n === 8 ? 'Maftir (M)' : `Aliyah ${n}`;
-      return { value: String(n), label: `${name}  —  ${verses(r)} (${r.pseukim} v.)` };
+      return { value: String(n), label: `${aliyahOptionName(n)}  —  ${verses(r)} (${r.pseukim} v.)` };
     });
 }
 
@@ -35,7 +37,7 @@ export function doubleParshaOptions(allRows: MappedRow[], pair: ParshaPair): Ali
     const first = parts[0], last = parts.at(-1);
     const pseukim = parts.reduce((s, r) => s + r.pseukim, 0);
     const span = first && last ? `  —  ${first.chapterStart}:${first.verseStart}–${last.chapterEnd}:${last.verseEnd} (${pseukim} v.)` : '';
-    return { value: String(n), label: `Aliyah ${n}${span}` };
+    return { value: String(n), label: `${aliyahOptionName(n)}${span}` };
   });
 }
 

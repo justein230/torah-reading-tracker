@@ -40,6 +40,13 @@ describe('double parsha options', () => {
       { value: '7', label: 'Aliyah 7  —  13:40–14:12 (32 v.)' },
     ]);
   });
+
+  it("offers the pair's maftir (combined aliyah 8) as Maftir, made of the second parsha's maftir alone", () => {
+    const maftir = makeRow({ parsha: 'Metzora', aliyah: 8, pairNameEn: PAIR.name_en, combinedAliyah: 8, chapterStart: 15, verseStart: 31, chapterEnd: 15, verseEnd: 33, pseukim: 3 });
+    const withMaftir = [...rows, maftir];
+    expect(doubleParshaComponents(withMaftir, PAIR, 8)).toEqual([maftir]);
+    expect(doubleParshaOptions(withMaftir, PAIR).at(-1)).toEqual({ value: '8', label: 'Maftir (M)  —  15:31–15:33 (3 v.)' });
+  });
 });
 
 describe('weekday and occasion labels', () => {
