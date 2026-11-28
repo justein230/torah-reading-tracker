@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   collectReadings, collectSpecialEntries, collectWeekdayEntries, collectHosafotEntries,
-  groupDoubleParsha, type DisplayEntry,
+  groupDoubleParsha, groupBySession, sessionKey, weekdayService, occasionService, type DisplayEntry,
 } from '../../../src/utils/logEntries.js';
 import { makeRow, makeOA, makeWA, makeHosafah, makeSpecial } from '../../helpers/fixtures.js';
 import type { Filters, Stats } from '../../../src/types/index.js';
@@ -102,6 +102,7 @@ function dpComponent(over: Partial<DisplayEntry>): DisplayEntry {
     displayDate: '2024-04-13', displayYear: 2024,
     ...over,
     kind: over.kind ?? 'standard',
+    service: over.service ?? 'morning',
   };
 }
 
@@ -165,7 +166,7 @@ describe('groupDoubleParsha', () => {
   it('leaves non-double-parsha entries as singles', () => {
     const single: DisplayEntry = {
       sefer: 'Genesis', parsha: 'Bereishit', aliyah: 1, pairName: '', pairNameEn: '', combinedAliyah: null,
-      pseukim: 10, pct: 1, occasion: '', location: '', reread: false, displayDate: '2024-04-13', displayYear: 2024, kind: 'standard',
+      pseukim: 10, pct: 1, occasion: '', location: '', reread: false, displayDate: '2024-04-13', displayYear: 2024, kind: 'standard', service: 'morning',
     };
     const { combined, singles } = groupDoubleParsha([single]);
     expect(combined).toHaveLength(0);
@@ -181,5 +182,70 @@ describe('groupDoubleParsha', () => {
     const topTotal = [...combined.map(c => c.summary), ...singles]
       .reduce((s, r) => s + (Number(r.aliyah) === 8 ? 0 : r.pseukim), 0);
     expect(topTotal).toBe(25); // 13 + 12, components not counted on top of the summary
+  });
+});
+
+// ── sessions: a Shabbat's Mincha is its own session ──────────────────────────
+
+describe('service', () => {
+  it('takes a weekday reading on a Saturday as Shabbat Mincha, and on Monday/Thursday as the morning', () => {
+    expect(weekdayService('2025-01-04')).toBe('mincha');  // Saturday
+    expect(weekdayService('2025-01-06')).toBe('morning'); // Monday
+    expect(weekdayService('2025-01-09')).toBe('morning'); // Thursday
+  });
+
+  it('takes only a "(Mincha)" occasion as Mincha', () => {
+    expect(occasionService('Yom Kippur (Mincha)')).toBe('mincha');
+    expect(occasionService('Tzom Gedaliah (Mincha)')).toBe('mincha');
+    expect(occasionService('Shabbat Chanukah Day 1')).toBe('morning');
+    expect(occasionService(null)).toBe('morning');
+  });
+
+  it('tags every collector’s entries with their service', () => {
+    const shabbat = '2025-01-04';
+    expect(collectWeekdayEntries([makeWA({ dateRead: shabbat })], STATS, FILTERS)[0]?.service).toBe('mincha');
+    expect(collectSpecialEntries([makeSpecial({ dateRead: shabbat, occasionEn: 'Yom Kippur (Mincha)' })], [], STATS, FILTERS)[0]?.service).toBe('mincha');
+    expect(collectSpecialEntries([makeSpecial({ dateRead: shabbat, occasionEn: 'Rosh Chodesh (Shabbat)' })], [], STATS, FILTERS)[0]?.service).toBe('morning');
+    expect(collectHosafotEntries([makeHosafah({ dateRead: shabbat })], STATS, FILTERS)[0]?.service).toBe('morning');
+    expect(collectReadings([makeRow({ directOrig: shabbat, orig: shabbat })], FILTERS)[0]?.service).toBe('morning');
+  });
+});
+
+describe('groupBySession', () => {
+  const entry = (over: Partial<DisplayEntry>): DisplayEntry => ({
+    sefer: 'Genesis', parsha: 'Bereishit', aliyah: 1, pseukim: 10, pct: 1, occasion: '', location: '', reread: false,
+    displayDate: '2025-01-04', displayYear: 2025, kind: 'standard', service: 'morning', ...over,
+  });
+
+  const shabbat = [
+    entry({ aliyah: 1 }),
+    entry({ aliyah: 2 }),
+    entry({ aliyah: 1, parsha: 'Noach', kind: 'weekday', service: 'mincha' }),
+    entry({ aliyah: 2, parsha: 'Noach', kind: 'weekday', service: 'mincha' }),
+    entry({ aliyah: 1, displayDate: '2025-01-06', kind: 'weekday' }),
+  ];
+
+  it('keeps a Shabbat’s Mincha apart from its morning reading, Mincha first in a newest-first list', () => {
+    expect(groupBySession(shabbat, true).map(s => [s.key, s.singles.length])).toEqual([
+      ['2025-01-06|morning', 1],
+      ['2025-01-04|mincha',  2],
+      ['2025-01-04|morning', 2],
+    ]);
+  });
+
+  it('puts Mincha after the morning in an oldest-first list', () => {
+    expect(groupBySession(shabbat, false).map(s => s.key)).toEqual(['2025-01-04|morning', '2025-01-04|mincha', '2025-01-06|morning']);
+  });
+
+  it('splits only the cards, never the entries: each entry lands in exactly one session', () => {
+    const placed = groupBySession(shabbat, true).flatMap(s => [...s.singles, ...s.combined.flatMap(c => c.components)]);
+    expect(placed).toHaveLength(shabbat.length);
+    expect(placed.reduce((sum, e) => sum + e.pseukim, 0)).toBe(shabbat.reduce((sum, e) => sum + e.pseukim, 0));
+  });
+
+  it('still groups a double parsha inside its session', () => {
+    const [session] = groupBySession([dpComponent({ aliyah: 1 }), dpComponent({ aliyah: 2 })], true);
+    expect(session?.combined).toHaveLength(1);
+    expect(sessionKey(session!.combined[0]!.summary)).toBe('2024-04-13|morning');
   });
 });

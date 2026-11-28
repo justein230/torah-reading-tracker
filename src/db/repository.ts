@@ -4,7 +4,7 @@ import * as schema from './schema.js';
 import { sefarim, parshiot, parshaPairs, aliyot, readings, occasionAliyot, specialReadings, weekdayAliyot, weekdayReadings, hosafotReadings, torahChapters } from './schema.js';
 import { ALIYOT_SQL, READINGS_SQL, LOCATION_STATS_SQL, OCCASIONS_SQL, OCCASION_ALIYOT_SQL, SPECIAL_READINGS_SQL, WEEKDAY_ALIYOT_SQL, HOSAFOT_READINGS_SQL } from './queries.js';
 import { localDateStr } from '../utils/dates.js';
-import type { MetaResult, RawRow, ReadingRecord, LocationStat, PostReadingBody, PutReadingBody, OccasionRecord, RawOccasionAliyahRow, RawSpecialReadingRow, PostSpecialReadingBody, RawWeekdayAliyahRow, PostWeekdayReadingBody, RawHosafahRow, PostHosafahBody } from '../types/index.js';
+import type { MetaResult, RawRow, ReadingRecord, LocationStat, PostReadingBody, PutReadingBody, OccasionRecord, RawOccasionAliyahRow, RawSpecialReadingRow, PostSpecialReadingBody, RawWeekdayAliyahRow, PostWeekdayReadingBody, RawHosafahRow, PostHosafahBody, PutSessionBody, SessionIds } from '../types/index.js';
 
 // The one implementation of every read and write, shared by the Express server (better-sqlite3,
 // synchronous) and the Capacitor app (sqlite-proxy, asynchronous). Drizzle's query builders can be
@@ -17,6 +17,39 @@ export type RepoDb = BaseSQLiteDatabase<'sync' | 'async', any, typeof schema>;
 // Runs a raw SELECT and returns rows as column-name objects. Injected because the two platforms
 // reach SQLite differently, and Drizzle's proxy driver returns raw-SQL rows without column names.
 export type QueryRows = (sql: string, params?: Array<string | number | null>) => Promise<unknown[]>;
+
+// Runs `work` as one database transaction: committed if it resolves, rolled back if it throws.
+// Injected because each platform starts a transaction differently (raw BEGIN on better-sqlite3,
+// the Capacitor plugin's beginTransaction on native).
+export type Transact = <T>(work: () => Promise<T>) => Promise<T>;
+
+export interface TransactionControl {
+  begin:    () => unknown;
+  commit:   () => unknown;
+  rollback: () => unknown;
+}
+
+// Builds a Transact from one platform's begin/commit/rollback. Transactions are queued so two
+// never interleave on the single shared connection.
+export function createTransact(control: TransactionControl): Transact {
+  let queue: Promise<unknown> = Promise.resolve();
+  return <T>(work: () => Promise<T>): Promise<T> => {
+    const run = queue.then(async () => {
+      await control.begin();
+      try {
+        const result = await work();
+        await control.commit();
+        return result;
+      } catch (e: unknown) {
+        // A failed commit may already have ended the transaction; the original error is what matters.
+        try { await control.rollback(); } catch { /* nothing left to roll back */ }
+        throw e;
+      }
+    });
+    queue = run.catch(() => {});
+    return run;
+  };
+}
 
 // A failure the caller caused (bad input, missing row, duplicate). `status` is the HTTP code the
 // server answers with; `detail` is the message both platforms show the user.
@@ -34,6 +67,11 @@ export class RepoError extends Error {
 export function cleanText(s: string): string {
   // oxlint-disable-next-line no-control-regex -- intentional: stripping control chars is the point
   return s.replace(/[\x00-\x1F\x7F]/g, '').trim();
+}
+
+// Cleans whichever free-text details were given, leaving absent ones absent.
+function cleanedDetails(details: Record<string, string>): Record<string, string | null> {
+  return Object.fromEntries(Object.entries(details).map(([k, v]) => [k, cleanOrNull(v)]));
 }
 
 // Cleans an optional free-text field, collapsing missing/empty/control-only input to null
@@ -89,7 +127,50 @@ async function insertId(insert: () => PromiseLike<Array<{ id: number }>> | Array
 type ReadingTable = typeof readings | typeof specialReadings | typeof weekdayReadings | typeof hosafotReadings;
 type DatedNoteTable = typeof weekdayReadings | typeof hosafotReadings;
 
-export function createRepository(db: RepoDb, queryRows: QueryRows) {
+export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Transact) {
+  // 404s unless every id is a row of `table`.
+  async function assertAllFound(table: ReadingTable, ids: number[], label: string): Promise<void> {
+    if (!ids.length) return;
+    const found = await db.select({ id: table.id }).from(table).where(inArray(table.id, ids)).all();
+    if (found.length !== new Set(ids).size) throw new RepoError(404, `${label} not found`);
+  }
+
+  async function removeAll(table: ReadingTable, ids: number[]): Promise<void> {
+    if (ids.length) await db.delete(table).where(inArray(table.id, ids)).run();
+  }
+
+  async function aliyahIdsOf(readingIds: number[]): Promise<number[]> {
+    if (!readingIds.length) return [];
+    const found = await db.select({ aliyahId: readings.aliyahId }).from(readings).where(inArray(readings.id, readingIds)).all();
+    return [...new Set(found.map(r => r.aliyahId))];
+  }
+
+  // Each aliyah's readings hold exactly one counted (standard/double_parsha) row, with every other
+  // read 'additional' (see postReading). Removing the counted row while re-reads remain would leave the
+  // aliyah counted as unread, so the earliest remaining read takes its place.
+  async function ensureCountedReading(aliyahIds: number[]): Promise<void> {
+    for (const aliyahId of aliyahIds) {
+      const reads = await db.select({ id: readings.id, readingType: readings.readingType, pairId: readings.pairId })
+        .from(readings).where(eq(readings.aliyahId, aliyahId)).orderBy(readings.dateRead, readings.id).all();
+      const [earliest] = reads;
+      if (!earliest || reads.some(r => r.readingType !== 'additional')) continue;
+      await db.update(readings)
+        .set({ readingType: earliest.pairId == null ? 'standard' : 'double_parsha' })
+        .where(eq(readings.id, earliest.id))
+        .run();
+    }
+  }
+
+  // Moves kept rows to the session's date and details, turning a clash with another row on that date into a 409.
+  async function updateKept(table: ReadingTable, ids: number[], values: Record<string, unknown>): Promise<void> {
+    if (!ids.length) return;
+    try {
+      await db.update(table).set(values).where(inArray(table.id, ids)).run();
+    } catch (e: unknown) {
+      throw isUniqueConstraint(e) ? new RepoError(409, 'One of these aliyot is already recorded on that date.') : e;
+    }
+  }
+
   async function removeById(table: ReadingTable, id: number, label: string): Promise<void> {
     await assertFound(db.select({ id: table.id }).from(table).where(eq(table.id, id)).get(), label);
     await db.delete(table).where(eq(table.id, id)).run();
@@ -107,7 +188,7 @@ export function createRepository(db: RepoDb, queryRows: QueryRows) {
 
   const rows = <T>(sql: string, params: Array<string | number | null> = []) => queryRows(sql, params) as Promise<T[]>;
 
-  return {
+  const repo = {
     // ── reads ───────────────────────────────────────────────────────────────
 
     async fetchMeta(): Promise<MetaResult> {
@@ -262,7 +343,75 @@ export function createRepository(db: RepoDb, queryRows: QueryRows) {
       updateDatedNote(hosafotReadings, id, body, 'Hosafah reading'),
 
     deleteHosafah: (id: number) => removeById(hosafotReadings, id, 'Hosafah reading'),
+
+    // ── sessions ────────────────────────────────────────────────────────────
+    // A session is every aliyah read in one service, across all four reading tables. It has no
+    // row of its own: the client sends the ids it groups together. Both operations are all-or-nothing.
+
+    async putSession(body: PutSessionBody): Promise<void> {
+      requireFields(body, ['date_read']);
+      const empty = { keep: [], remove: [], add: [] };
+      const { date_read, occasion, location } = body;
+      const std = body.readings ?? empty, special = body.special ?? empty, weekday = body.weekday ?? empty;
+      const hosafot = { ...empty, ...body.hosafot };
+
+      const changes = [std, special, weekday, hosafot];
+      if (changes.some(c => c.keep.some(id => c.remove.includes(id)))) throw new RepoError(400, 'A reading cannot be both kept and removed');
+      if (changes.every(c => c.keep.length + c.add.length === 0)) throw new RepoError(400, 'A session needs at least one aliyah; delete it instead');
+
+      // Omitted occasion/location: each row keeps its own. readings stores the occasion text as
+      // `occasion`; the other tables call the same text `note`.
+      const given  = { ...(occasion === undefined ? {} : { occasion }),       ...(location === undefined ? {} : { location }) };
+      const asNote = { ...(occasion === undefined ? {} : { note: occasion }), ...(location === undefined ? {} : { location }) };
+      const readingCols = { dateRead: date_read, ...cleanedDetails(given) };
+      const noteCols    = { dateRead: date_read, ...cleanedDetails(asNote) };
+
+      await transact(async () => {
+        await assertAllFound(readings,        [...std.keep, ...std.remove],         'Reading');
+        await assertAllFound(specialReadings, [...special.keep, ...special.remove], 'Special reading');
+        await assertAllFound(weekdayReadings, [...weekday.keep, ...weekday.remove], 'Weekday reading');
+        await assertAllFound(hosafotReadings, [...hosafot.keep, ...hosafot.remove], 'Hosafah reading');
+        const touchedAliyot = await aliyahIdsOf([...std.keep, ...std.remove]);
+
+        // Remove first, so a kept or added row may take the date a removed one held.
+        await removeAll(readings,        std.remove);
+        await removeAll(specialReadings, special.remove);
+        await removeAll(weekdayReadings, weekday.remove);
+        await removeAll(hosafotReadings, hosafot.remove);
+
+        await updateKept(readings,        std.keep,     readingCols);
+        await updateKept(specialReadings, special.keep, noteCols);
+        await updateKept(weekdayReadings, weekday.keep, noteCols);
+        await updateKept(hosafotReadings, hosafot.keep, noteCols);
+        await ensureCountedReading(touchedAliyot);
+
+        for (const a of std.add)     await repo.postReading({ ...a, date_read, ...given });
+        for (const a of special.add) await repo.postSpecialReading({ ...a, date_read, ...asNote });
+        for (const a of weekday.add) await repo.postWeekdayReading({ ...a, date_read, ...asNote });
+      });
+    },
+
+    async deleteSession(ids: SessionIds): Promise<void> {
+      // Bodies arrive over HTTP, so a table may be missing altogether.
+      const all: SessionIds = { readings: ids.readings ?? [], special: ids.special ?? [], weekday: ids.weekday ?? [], hosafot: ids.hosafot ?? [] };
+      if (!all.readings.length && !all.special.length && !all.weekday.length && !all.hosafot.length) {
+        throw new RepoError(400, 'No readings to delete');
+      }
+      await transact(async () => {
+        await assertAllFound(readings,        all.readings, 'Reading');
+        await assertAllFound(specialReadings, all.special,  'Special reading');
+        await assertAllFound(weekdayReadings, all.weekday,  'Weekday reading');
+        await assertAllFound(hosafotReadings, all.hosafot,  'Hosafah reading');
+        const touchedAliyot = await aliyahIdsOf(all.readings);
+        await removeAll(readings,        all.readings);
+        await removeAll(specialReadings, all.special);
+        await removeAll(weekdayReadings, all.weekday);
+        await removeAll(hosafotReadings, all.hosafot);
+        await ensureCountedReading(touchedAliyot);
+      });
+    },
   };
+  return repo;
 }
 
 export type Repository = ReturnType<typeof createRepository>;

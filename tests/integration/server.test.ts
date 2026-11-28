@@ -167,6 +167,31 @@ describe('hosafot readings', () => {
   });
 });
 
+describe('sessions', () => {
+  it('PUT /api/readings/session → 204 and moves the rows; POST …/delete → 204 and removes them', async () => {
+    const { body: { id } } = await agent.post('/api/readings').send(STANDARD);
+    const put = await agent.put('/api/readings/session').send({ date_read: '2024-02-01', readings: { keep: [id], remove: [], add: [{ parsha: STANDARD.parsha, aliyah: 2 }] } });
+    expect(put.status).toBe(204);
+    expect((await agent.get('/api/readings')).body.map((r: { aliyah: number; date_read: string }) => [r.aliyah, r.date_read]))
+      .toEqual([[1, '2024-02-01'], [2, '2024-02-01']]);
+
+    const ids = (await agent.get('/api/readings')).body.map((r: { id: number }) => r.id);
+    expect((await agent.post('/api/readings/session/delete').send({ readings: ids })).status).toBe(204);
+    expect((await agent.get('/api/readings')).body).toEqual([]);
+  });
+
+  it('is not taken for PUT /api/readings/:id', async () => {
+    const res = await agent.put('/api/readings/session').send({ date_read: '2024-02-01', readings: { keep: [99999], remove: [], add: [] } });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ detail: 'Reading not found' });
+  });
+
+  it('requires login', async () => {
+    expect((await request(app).put('/api/readings/session').send({ date_read: '2024-02-01' })).status).toBe(403);
+    expect((await request(app).post('/api/readings/session/delete').send({ readings: [1] })).status).toBe(403);
+  });
+});
+
 // ── error mapping ─────────────────────────────────────────────────────────────
 
 describe('RepoError → HTTP response', () => {
@@ -196,6 +221,8 @@ describe('requests with no body', () => {
     ['POST', '/api/readings/hosafot', 400],
     ['PUT',  '/api/readings/weekday/1', 400],
     ['PUT',  '/api/readings/hosafot/1', 400],
+    ['PUT',  '/api/readings/session', 400],
+    ['POST', '/api/readings/session/delete', 400],
     ['POST', '/api/auth/login', 401],
     ['POST', '/api/auth/change-password', 401],
   ] as const)('%s %s answers %i, not a 500', async (method, url, status) => {

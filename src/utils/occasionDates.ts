@@ -27,7 +27,7 @@ interface DayFacts {
 
 type Rule = (f: DayFacts) => boolean;
 
-function isSaturday(date: string): boolean {
+export function isSaturday(date: string): boolean {
   return new Date(`${date}T00:00:00Z`).getUTCDay() === 6;
 }
 
@@ -161,9 +161,14 @@ const RULE_BUILDERS: RuleBuilder[] = [
   }),
 ];
 
+/** Whether an occasion (by `name_en`) is a Mincha reading, held apart from the day's morning reading. */
+export function isMinchaOccasion(name: string): boolean {
+  return name.endsWith(' (Mincha)');
+}
+
 /** Which weekdays an occasion applies to, from the "(Mincha)" / "(Shabbat)" suffix of its name. */
 function weekdayFor(name: string): Weekday {
-  if (name.endsWith(' (Mincha)'))  return 'any';
+  if (isMinchaOccasion(name))      return 'any';
   if (name.endsWith(' (Shabbat)')) return 'saturday';
   return 'not-saturday';
 }

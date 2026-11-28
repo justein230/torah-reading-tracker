@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { and, eq, ne, sql } from 'drizzle-orm';
-import { createDb } from './src/db/drizzle-server.js';
+import { createDb, createServerTransact } from './src/db/drizzle-server.js';
 import { initDb } from './src/db/init.js';
 import { sefarim, parshiot, occasions, adminPassword, authSessions } from './src/db/schema.js';
 import { createRepository, RepoError, type QueryRows } from './src/db/repository.js';
@@ -59,7 +59,8 @@ let db = createDb(rawDb);
 // Reads `rawDb` at call time, so it follows the handle swap after a DB import.
 const queryRows: QueryRows = async (query, params = []) => rawDb.prepare(query).all(...params);
 // Every read and write the data routes below perform lives here, shared with the native app.
-let repo = createRepository(db, queryRows);
+const transact = createServerTransact(() => rawDb);
+let repo = createRepository(db, queryRows, transact);
 // Printed (so `docker logs` shows it) and kept in the log file, to check what a deploy migrated.
 const logMigration = (message: string) => { console.log(message); logger.info(message); };
 // Backs the db up beside itself first if a migration is pending (see backupBeforeMigrating).
@@ -383,7 +384,7 @@ app.post('/api/import/db', privateOnly, express.raw({ type: 'application/vnd.sql
   }
   try {
     ({ rawDb, db } = importDatabase(req.body, rawDb, DB_PATH, MIGRATIONS_DIR, message => logMigration(`DB import: ${message}`)));
-    repo = createRepository(db, queryRows);
+    repo = createRepository(db, queryRows, transact);
     stampAppVersion(rawDb, APP_VERSION);
     res.json({ success: true });
   } catch (err: unknown) {
@@ -403,6 +404,18 @@ app.get('/api/readings',        async (_req, res) => { res.json(await repo.fetch
 
 app.post('/api/readings', async (req, res) => {
   res.status(201).json(await repo.postReading(bodyOrEmpty(req)));
+});
+
+// Sessions: every aliyah of one service, edited or deleted together. Registered before
+// /api/readings/:id so "session" is never taken for an id.
+app.put('/api/readings/session', async (req, res) => {
+  await repo.putSession(bodyOrEmpty(req));
+  res.status(204).send();
+});
+
+app.post('/api/readings/session/delete', async (req, res) => {
+  await repo.deleteSession(bodyOrEmpty(req));
+  res.status(204).send();
 });
 
 app.put('/api/readings/:id', async (req, res) => {

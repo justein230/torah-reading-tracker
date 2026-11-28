@@ -125,7 +125,8 @@ export const READINGS_SQL = `
          COALESCE(r.occasion, '') AS occasion,
          COALESCE(r.location, '') AS location,
          r.reading_type,
-         COALESCE(pp.name, '') AS pair_name
+         COALESCE(pp.name, '') AS pair_name,
+         r.pair_id
   FROM readings r
   JOIN aliyot        a  ON a.id  = r.aliyah_id
   JOIN parshiot      p  ON p.id  = a.parsha_id

@@ -11,9 +11,11 @@ import { AddReadingForm } from './AddReadingForm.js';
 import { useReadingCrud, readingKey } from '../hooks/useReadingCrud.js';
 import {
   collectReadings, collectSpecialEntries, collectWeekdayEntries, collectHosafotEntries,
-  groupDoubleParsha, type DisplayEntry, type CombinedAliyah,
+  groupBySession, type DisplayEntry, type CombinedAliyah, type SessionGroup, type Service,
 } from '../utils/logEntries.js';
-import type { LogEntry, SeferMeta } from '../types/index.js';
+import { readingsOnly } from '../utils/readingSession.js';
+import { SessionEditForm } from './SessionEditForm.js';
+import type { LogEntry, SeferMeta, ReadingRecord } from '../types/index.js';
 
 /** A closure that returns the edit/delete controls for one display row, or null when not actionable. */
 type RowActions = (e: DisplayEntry) => React.ReactNode;
@@ -63,8 +65,32 @@ function buildVerseRangeStr(entries: DisplayEntry[]): string {
   return merged.map(([cs, vs, ce, ve]) => `${cs}:${vs}–${ce}:${ve}`).join(', ');
 }
 
+interface EditDeletePairProps {
+  editLabel:   string;
+  deleteLabel: string;
+  onEdit:      () => void;
+  onDelete:    () => void;
+}
+
+/** An Edit/Delete button pair for something spanning several rows: a combined aliyah or a whole session. */
+function EditDeletePair({ editLabel, deleteLabel, onEdit, onDelete }: Readonly<EditDeletePairProps>) {
+  return (
+    <>
+      <Button size="xs" variant="light" onClick={onEdit}>{editLabel}</Button>
+      <Button size="xs" variant="subtle" color="red" onClick={onDelete}>{deleteLabel}</Button>
+    </>
+  );
+}
+
+/** The bar of multi-row controls at the top of an expanded card; renders nothing when it has none. */
+function CardActions({ children }: Readonly<{ children: React.ReactNode }>) {
+  if (!React.Children.toArray(children).length) return null;
+  return <Group className="card-actions" gap={8} justify="flex-end" mb={8}>{children}</Group>;
+}
+
 interface DayCardProps {
   dateStr: string;
+  service: Service;
   day: DisplayEntry[];
   dayPseukim: number;
   dayPct: number;
@@ -72,9 +98,10 @@ interface DayCardProps {
   occasions: string[];
   mainColor: string;
   rowActions?: RowActions;
+  sessionActions?: React.ReactNode;
 }
 
-function DayCard({ dateStr, day, dayPseukim, dayPct, sefers, occasions, mainColor, rowActions }: Readonly<DayCardProps>) {
+function DayCard({ dateStr, service, day, dayPseukim, dayPct, sefers, occasions, mainColor, rowActions, sessionActions }: Readonly<DayCardProps>) {
   const { SEFER_MAP } = useApp();
   const verseRangeStr = buildVerseRangeStr(day);
   const parshiot = [...new Set(day.map(r => r.parsha).filter(Boolean))];
@@ -92,6 +119,12 @@ function DayCard({ dateStr, day, dayPseukim, dayPct, sefers, occasions, mainColo
         <div className="ri-parsha-text">
           <div className="ri-parsha-count">
             <span>{day.length} {day.length === 1 ? 'aliyah' : 'aliyot'}</span>
+            {service === 'mincha' && (
+              <>
+                <span className="ri-count-sep">·</span>
+                <span>Mincha</span>
+              </>
+            )}
             {parshiot.length > 0 && (
               <>
                 <span className="ri-count-sep">·</span>
@@ -116,14 +149,25 @@ function DayCard({ dateStr, day, dayPseukim, dayPct, sefers, occasions, mainColo
   return (
     <CollapsibleRow summary={summary} accentColor={mainColor} corner={<span className="ri-pct">{dayPct.toFixed(2)}%</span>}>
       <div className="day-breakdown">
+        <CardActions>{sessionActions}</CardActions>
         {day.map(r => <ReadingRow key={`${r.parsha}-${r.aliyah}`} r={r as LogEntry} compact actions={rowActions?.(r)} />)}
       </div>
     </CollapsibleRow>
   );
 }
 
-/** One double-parsha combined aliyah: summary row that expands to its component weekend aliyot. */
-function CombinedAliyahCard({ group, rowActions }: Readonly<{ group: CombinedAliyah; rowActions?: RowActions }>) {
+interface CombinedAliyahCardProps {
+  group: CombinedAliyah;
+  /** Edit/delete for this combined aliyah as one aliyah (all its component rows at once). */
+  aliyahActions?: React.ReactNode;
+  sessionActions?: React.ReactNode;
+}
+
+/**
+ * One double-parsha combined aliyah: summary row that expands to the component aliyot it spans.
+ * It is one aliyah, so it is edited and deleted whole; the components are only a verse breakdown.
+ */
+function CombinedAliyahCard({ group, aliyahActions, sessionActions }: Readonly<CombinedAliyahCardProps>) {
   const { SEFER_MAP } = useApp();
   const s = group.summary;
   const seferMeta = SEFER_MAP[s.sefer];
@@ -157,10 +201,11 @@ function CombinedAliyahCard({ group, rowActions }: Readonly<{ group: CombinedAli
   );
 
   return (
-    <CollapsibleRow summary={summary} accentColor={mainColor} corner={<span className="ri-pct">{s.pct.toFixed(2)}%</span>}>
+    <CollapsibleRow summary={summary} accentColor={mainColor} corner={<span className="ri-pct">{s.pct.toFixed(2)}%</span>} actions={aliyahActions}>
       <div className="day-breakdown">
+        <CardActions>{sessionActions}</CardActions>
         {group.components.map(c => (
-          <ReadingRow key={`${c.parsha}-${c.aliyah}-${c.displayDate}`} r={c} compact actions={rowActions?.(c)} />
+          <ReadingRow key={`${c.parsha}-${c.aliyah}-${c.displayDate}`} r={c} compact />
         ))}
       </div>
     </CollapsibleRow>
@@ -171,31 +216,25 @@ function groupReadingsByYear(readings: DisplayEntry[]): Map<number, DisplayEntry
   return groupBy(readings, r => r.displayYear ?? 0);
 }
 
-interface DayGroup {
-  dateStr: string;
-  combined: CombinedAliyah[];
-  singles: DisplayEntry[];
-}
-
-/** Group a year's entries by date, then split each day into double-parsha groups + singles. */
-function groupYearByDate(group: DisplayEntry[]): DayGroup[] {
-  const byDate = groupBy(group, r => r.displayDate);
-  return [...byDate.entries()].map(([dateStr, entries]) => ({ dateStr, ...groupDoubleParsha(entries) }));
-}
+/** The edit/delete-all controls for one session, or null when it can't be edited as a whole. */
+type SessionActionsFor = (date: string, service: Service) => React.ReactNode;
 
 interface YearGroupProps {
   yr: number;
   group: DisplayEntry[];
+  newestFirst: boolean;
   SEFER_MAP: Record<string, SeferMeta>;
   rowActions?: RowActions;
+  combinedActions?: (g: CombinedAliyah) => React.ReactNode;
+  sessionActions?: SessionActionsFor;
 }
 
-function YearGroup({ yr, group, SEFER_MAP, rowActions }: Readonly<YearGroupProps>) {
-  const days = groupYearByDate(group);
+function YearGroup({ yr, group, newestFirst, SEFER_MAP, rowActions, combinedActions, sessionActions }: Readonly<YearGroupProps>) {
+  const sessions = groupBySession(group, newestFirst);
 
   // Year totals run over the displayed top-level rows (combined summaries + singles) so a
   // double-parsha combined aliyah is counted once, not once per component.
-  const topEntries = days.flatMap(d => [...d.combined.map(c => c.summary), ...d.singles]);
+  const topEntries = sessions.flatMap(d => [...d.combined.map(c => c.summary), ...d.singles]);
   const totalPseukim = topEntries.reduce((s, r) => s + countablePseukim(r), 0);
   const totalPct     = topEntries.reduce((s, r) => s + countablePct(r), 0);
 
@@ -205,27 +244,32 @@ function YearGroup({ yr, group, SEFER_MAP, rowActions }: Readonly<YearGroupProps
         {yr}
         <span className="yr-stats">{topEntries.length} {topEntries.length === 1 ? 'aliyah' : 'aliyot'} · {totalPseukim} pseukim · {totalPct.toFixed(2)}%</span>
       </div>
-      {days.map(({ dateStr, combined, singles }) => (
-        <React.Fragment key={dateStr}>
-          {combined.map(g => <CombinedAliyahCard key={`${g.summary.pairNameEn}-${g.summary.combinedAliyah}`} group={g} rowActions={rowActions} />)}
-          {renderSingles(dateStr, singles, combined.length > 0, SEFER_MAP, rowActions)}
-        </React.Fragment>
-      ))}
+      {sessions.map(session => {
+        const actions = sessionActions?.(session.dateStr, session.service);
+        return (
+          <React.Fragment key={session.key}>
+            {session.combined.map(g => (
+              <CombinedAliyahCard key={`${g.summary.pairNameEn}-${g.summary.combinedAliyah}`} group={g} aliyahActions={combinedActions?.(g)} sessionActions={actions} />
+            ))}
+            {renderSingles(session, session.combined.length > 0, SEFER_MAP, rowActions, actions)}
+          </React.Fragment>
+        );
+      })}
     </div>
   );
 }
 
 /**
- * Renders the non-double-parsha entries of a day. When combined cards already occupy the day,
- * singles render as individual rows alongside them; otherwise the usual single-row / DayCard
- * collapse applies.
+ * Renders the non-double-parsha entries of a session. When combined cards already occupy the
+ * session (and carry its edit-all controls), singles render as individual rows alongside them;
+ * otherwise the usual single-row / DayCard collapse applies.
  */
 function renderSingles(
-  dateStr: string,
-  singles: DisplayEntry[],
+  { dateStr, service, singles }: SessionGroup,
   hasCombined: boolean,
   SEFER_MAP: Record<string, SeferMeta>,
   rowActions?: RowActions,
+  sessionActions?: React.ReactNode,
 ): React.ReactNode {
   if (singles.length === 0) return null;
 
@@ -239,7 +283,8 @@ function renderSingles(
   const occasions  = [...new Set(singles.map(r => r.occasion).filter(Boolean))];
   const mainColor  = SEFER_MAP[sefers[0] ?? '']?.color ?? '#888';
   return (
-    <DayCard dateStr={dateStr} day={singles} dayPseukim={dayPseukim} dayPct={dayPct} sefers={sefers} occasions={occasions} mainColor={mainColor} rowActions={rowActions} />
+    <DayCard dateStr={dateStr} service={service} day={singles} dayPseukim={dayPseukim} dayPct={dayPct} sefers={sefers} occasions={occasions}
+             mainColor={mainColor} rowActions={rowActions} sessionActions={sessionActions} />
   );
 }
 
@@ -297,7 +342,7 @@ export default function ReadingLog() {
   }
 
   function rowActionsFor(e: DisplayEntry): React.ReactNode {
-    if (e.isDoubleParsha) return null; // aggregate summary — edit/delete live on the component rows
+    if (e.isDoubleParsha) return null; // a combined aliyah is edited whole, via combinedActionsFor
     switch (e.kind) {
       case 'standard': return standardActions(e);
       case 'holiday':  return holidayActions(e);
@@ -308,6 +353,35 @@ export default function ReadingLog() {
   }
 
   const rowActions: RowActions | undefined = crud.canWrite ? rowActionsFor : undefined;
+
+  // A combined aliyah is one aliyah stored as a row per parsha it spans, so it is edited and deleted
+  // whole. A projected future re-read has no records, so it gets no controls.
+  function combinedActionsFor(g: CombinedAliyah): React.ReactNode {
+    const records = g.components.map(c => crud.readingsById.get(readingKey(c.parsha, c.aliyah, c.displayDate)));
+    if (records.some(r => !r)) return null;
+    const unit = readingsOnly(g.summary.displayDate, records as ReadingRecord[]);
+    return editDeleteIcons(
+      () => crud.session.startEdit(unit),
+      () => crud.session.confirmDeleteSession(unit, `${g.summary.pairNameEn} aliyah ${g.summary.combinedAliyah}`),
+    );
+  }
+
+  // A session can be edited as a whole once it holds more than one aliyah, counting a combined aliyah once.
+  function sessionActionsFor(date: string, service: Service): React.ReactNode {
+    const session = crud.session.sessionFor(date, service);
+    const count = crud.session.aliyahCount(session);
+    if (count < 2) return null;
+    return (
+      <EditDeletePair
+        editLabel={`Edit all ${count} aliyot`} deleteLabel="Delete all"
+        onEdit={() => crud.session.startEdit(session)}
+        onDelete={() => crud.session.confirmDeleteSession(session, `all ${count} aliyot`)}
+      />
+    );
+  }
+
+  const combinedActions = crud.canWrite ? combinedActionsFor : undefined;
+  const sessionActions: SessionActionsFor | undefined = crud.canWrite ? sessionActionsFor : undefined;
 
   const upcoming = readings.filter(r => r.displayDate > TODAY_STR)
     .sort((a, b) => new Date(a.displayDate).getTime() - new Date(b.displayDate).getTime());
@@ -345,6 +419,9 @@ export default function ReadingLog() {
               inModal
             />
           </Modal>
+          <Modal opened={crud.session.open} onClose={crud.session.close} title="Edit Session" size="lg" centered>
+            <SessionEditForm session={crud.session} />
+          </Modal>
         </>
       )}
 
@@ -362,12 +439,14 @@ export default function ReadingLog() {
             <div className="upcoming-section">
               <div className="upcoming-hdr">Upcoming Readings</div>
               {upcomingYears.map(yr => (
-                <YearGroup key={yr} yr={yr} group={byYearUpcoming.get(yr)!} SEFER_MAP={SEFER_MAP} rowActions={rowActions} />
+                <YearGroup key={yr} yr={yr} group={byYearUpcoming.get(yr)!} newestFirst={false} SEFER_MAP={SEFER_MAP}
+                           rowActions={rowActions} combinedActions={combinedActions} sessionActions={sessionActions} />
               ))}
             </div>
           )}
           {pastYears.map(yr => (
-            <YearGroup key={yr} yr={yr} group={byYearPast.get(yr)!} SEFER_MAP={SEFER_MAP} rowActions={rowActions} />
+            <YearGroup key={yr} yr={yr} group={byYearPast.get(yr)!} newestFirst SEFER_MAP={SEFER_MAP}
+                       rowActions={rowActions} combinedActions={combinedActions} sessionActions={sessionActions} />
           ))}
         </>
       )}

@@ -1,4 +1,13 @@
-import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah, SpecialReadingRecord, CalEntry } from '../../src/types/index.js';
+import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah, SpecialReadingRecord, CalEntry, ReadingRecord } from '../../src/types/index.js';
+
+/** One standard-reading row as GET /api/readings returns it. */
+export function makeReading(overrides: Partial<ReadingRecord> = {}): ReadingRecord {
+  return {
+    id: 1, sefer: 'Genesis', parsha: 'Bereishit', parsha_en: 'Bereishit', aliyah: 1,
+    date_read: '2025-01-04', occasion: '', location: '', reading_type: 'standard', pair_name: '', pair_id: null,
+    ...overrides,
+  };
+}
 
 export function makeRow(overrides: Partial<MappedRow> = {}): MappedRow {
   const row: MappedRow = {

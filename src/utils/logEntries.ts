@@ -1,4 +1,5 @@
 import { isSeferAllowed } from '../compute.js';
+import { isSaturday, isMinchaOccasion } from './occasionDates.js';
 import type {
   MappedRow, MappedHosafah, MappedWeekdayAliyah, MappedOccasionAliyah,
   SpecialReadingRecord, Filters, Stats, LogEntry,
@@ -13,7 +14,23 @@ export type ReadingKind = 'standard' | 'holiday' | 'weekday' | 'hosafah';
  * undefined — they come from the aliyah-centric `allRows` (no id) and are resolved at render time via
  * a `parsha|aliyah|date` lookup; holiday/weekday/hosafah rows carry their id directly.
  */
-export type DisplayEntry = LogEntry & { displayYear: number | null; kind: ReadingKind; recordId?: number };
+export type DisplayEntry = LogEntry & { displayYear: number | null; kind: ReadingKind; recordId?: number; service: Service };
+
+/** The service a reading belongs to: a day can hold two sessions, the morning reading and Mincha. */
+export type Service = 'morning' | 'mincha';
+
+/**
+ * Weekday aliyot are read on Monday and Thursday mornings and at Shabbat Mincha. No column records
+ * which, so a weekday reading dated on a Saturday is taken to be Shabbat Mincha.
+ */
+export const weekdayService = (date: string): Service => (isSaturday(date) ? 'mincha' : 'morning');
+
+/** Holiday (and hosafah) readings of a "(Mincha)" occasion are held apart from the morning reading. */
+export const occasionService = (occasionEn: string | null | undefined): Service =>
+  (occasionEn && isMinchaOccasion(occasionEn) ? 'mincha' : 'morning');
+
+/** Identifies the session an entry belongs to: one date's morning reading, or its Mincha. */
+export const sessionKey = (e: Pick<DisplayEntry, 'displayDate' | 'service'>): string => `${e.displayDate}|${e.service}`;
 
 const yearOf = (dateStr: string): number => new Date(dateStr + 'T00:00:00').getFullYear();
 
@@ -28,7 +45,7 @@ function addFutureReadings(readings: DisplayEntry[], r: MappedRow, filters: Filt
   for (const dateStr of r.futDates) {
     const rereadYear = yearOf(dateStr);
     if (yearAllowed(rereadYear, filters)) {
-      readings.push({ ...r, displayDate: dateStr, displayYear: rereadYear, reread: true, kind: 'standard' });
+      readings.push({ ...r, displayDate: dateStr, displayYear: rereadYear, reread: true, kind: 'standard', service: 'morning' });
     }
   }
 }
@@ -46,7 +63,7 @@ export function collectReadings(allRows: MappedRow[], filters: Filters): Display
     if (r.directOrig !== '') {
       const year = yearOf(r.directOrig);
       if (yearAllowed(year, filters)) {
-        readings.push({ ...r, readAsDouble: r.readAsDouble, displayDate: r.directOrig, displayYear: year, reread: false, kind: 'standard' });
+        readings.push({ ...r, readAsDouble: r.readAsDouble, displayDate: r.directOrig, displayYear: year, reread: false, kind: 'standard', service: 'morning' });
       }
     }
     if (filters.includeFutureDates && r.hasFuture) addFutureReadings(readings, r, filters);
@@ -82,6 +99,7 @@ export function collectSpecialEntries(
       displayDate: sr.dateRead,
       displayYear: year,
       kind:        'holiday',
+      service:     occasionService(sr.occasionEn),
       recordId:    sr.id,
       chapterStart: oa?.chapterStart, verseStart: oa?.verseStart,
       chapterEnd:   oa?.chapterEnd,   verseEnd:   oa?.verseEnd,
@@ -115,6 +133,7 @@ export function collectWeekdayEntries(
       displayDate: wa.dateRead,
       displayYear: year,
       kind:        'weekday',
+      service:     weekdayService(wa.dateRead),
       recordId:    wa.readingId,
       chapterStart: wa.chapterStart, verseStart: wa.verseStart,
       chapterEnd:   wa.chapterEnd,   verseEnd:   wa.verseEnd,
@@ -149,6 +168,7 @@ export function collectHosafotEntries(
       displayDate: hr.dateRead,
       displayYear: year,
       kind:        'hosafah',
+      service:     occasionService(hr.occasionEn),
       recordId:    hr.id,
     });
   }
@@ -204,9 +224,41 @@ export function groupDoubleParsha(day: DisplayEntry[]): { combined: CombinedAliy
       displayYear:    first.displayYear,
       // Aggregate summary — no recordId; edit/delete happen on the component rows, not here.
       kind:           first.kind,
+      service:        first.service,
     };
     return { summary, components };
   });
 
   return { combined, singles };
+}
+
+/** One session's entries as the log shows them: double-parsha groups plus loose singles. */
+export interface SessionGroup {
+  key:      string;
+  dateStr:  string;
+  service:  Service;
+  combined: CombinedAliyah[];
+  singles:  DisplayEntry[];
+}
+
+/**
+ * Groups entries into sessions, so a Shabbat's Mincha shows apart from its morning reading, ordered
+ * by date in the list's direction. Mincha is later in the day than the morning, so it comes first in
+ * a newest-first list and second in an oldest-first one.
+ */
+export function groupBySession(entries: DisplayEntry[], newestFirst: boolean): SessionGroup[] {
+  const sessions = new Map<string, DisplayEntry[]>();
+  for (const e of entries) {
+    const key = sessionKey(e);
+    const arr = sessions.get(key);
+    if (arr) arr.push(e);
+    else sessions.set(key, [e]);
+  }
+  // Chronological order: by date, then morning before Mincha; reversed for a newest-first list.
+  const chronological = (a: SessionGroup, b: SessionGroup) =>
+    a.dateStr.localeCompare(b.dateStr) || Number(a.service === 'mincha') - Number(b.service === 'mincha');
+  const direction = newestFirst ? -1 : 1;
+  return [...sessions.entries()]
+    .map(([key, day]) => ({ key, dateStr: day[0]!.displayDate, service: day[0]!.service, ...groupDoubleParsha(day) }))
+    .sort((a, b) => direction * chronological(a, b));
 }

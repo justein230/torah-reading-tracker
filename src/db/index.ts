@@ -37,4 +37,6 @@ export const {
   postHosafah,
   putHosafah,
   deleteHosafah,
+  putSession,
+  deleteSession,
 } = impl;

@@ -39,6 +39,14 @@ function makeCrud(over: Partial<Crud> = {}): Crud {
       doRecreate: vi.fn(), close: vi.fn(), submit: vi.fn(), formTitle: 'Edit Reading', submitLabel: 'Save Changes',
     },
     editOptions: { parshaOptions: [], aliyahOptions: [] },
+    session: {
+      open: false, records: null, sections: [], details: null, edit: null, msg: '',
+      setDate: vi.fn(), setOccasion: vi.fn(), setLocation: vi.fn(), setPicked: vi.fn(),
+      // An empty session by default: no edit-all controls unless a test supplies records.
+      sessionFor: vi.fn((date: string, service: string) => ({ date, service, readings: [], special: [], weekday: [], hosafot: [] })),
+      aliyahCount: vi.fn(() => 0),
+      startEdit: vi.fn(), close: vi.fn(), submit: vi.fn(), confirmDeleteSession: vi.fn(),
+    },
     confirmDelete: vi.fn(), confirmDeleteSpecial: vi.fn(), confirmDeleteWeekday: vi.fn(), confirmDeleteHosafah: vi.fn(),
     ...over,
   } as unknown as Crud;
@@ -302,7 +310,9 @@ describe('ReadingLog — CRUD surface', () => {
     expect(screen.queryByTitle('Edit')).not.toBeInTheDocument();
   });
 
-  it('puts actions on the components of a double parsha, never on the combined summary', async () => {
+  // A combined aliyah is one aliyah stored as a row per parsha it spans: one edit/delete pair, on the
+  // collapsed card itself, acting on all its rows. Its component rows are only a verse breakdown.
+  it('edits a double parsha’s combined aliyah whole, from the card, with no controls on its components', async () => {
     const dpRow = (aliyah: number) => makeRow({
       sefer: MOCK_SEFER, parsha: MOCK_PARSHA,
       pairName: 'תזריע-מצורע', pairNameEn: 'Tazria-Metzora', combinedAliyah: 1, readAsDouble: true,
@@ -312,13 +322,50 @@ describe('ReadingLog — CRUD surface', () => {
       [readingKey(MOCK_PARSHA, 1, '2024-04-13'), { ...RECORD, id: 1, aliyah: 1, date_read: '2024-04-13' }],
       [readingKey(MOCK_PARSHA, 2, '2024-04-13'), { ...RECORD, id: 2, aliyah: 2, date_read: '2024-04-13' }],
     ]);
+    const crud = makeCrud({ canWrite: true, readingsById });
+    (useReadingCrud as Mock).mockReturnValue(crud);
+    (useApp as Mock).mockReturnValue(makeCtx({ allRows: [dpRow(1), dpRow(2)], hosafotReadings: [] }));
+    renderWithProviders(<ReadingLog />);
+
+    // One pair of controls on the collapsed card.
+    expect(screen.getAllByTitle('Edit')).toHaveLength(1);
+    await userEvent.click(screen.getByTitle('Edit'));
+    expect(crud.session.startEdit).toHaveBeenCalledWith(expect.objectContaining({
+      date: '2024-04-13', readings: [expect.objectContaining({ id: 1 }), expect.objectContaining({ id: 2 })],
+    }));
+    await userEvent.click(screen.getByTitle('Delete'));
+    expect(crud.session.confirmDeleteSession).toHaveBeenCalledWith(expect.objectContaining({ date: '2024-04-13' }), 'Tazria-Metzora aliyah 1');
+
+    // Opening the card adds the component rows, without controls of their own.
+    await userEvent.click(screen.getByRole('button', { name: /Tazria-Metzora/ }));
+    expect(screen.getAllByTitle('Edit')).toHaveLength(1);
+  });
+
+  it('gives no controls to a combined aliyah whose rows aren’t all recorded (a projected re-read)', () => {
+    const dpRow = (aliyah: number) => makeRow({
+      sefer: MOCK_SEFER, parsha: MOCK_PARSHA,
+      pairName: 'תזריע-מצורע', pairNameEn: 'Tazria-Metzora', combinedAliyah: 1, readAsDouble: true,
+      aliyah, pseukim: 10, pct: 1, isRead: true, orig: '2024-04-13', directOrig: '2024-04-13', yearRead: 2024,
+    });
+    const readingsById = new Map([[readingKey(MOCK_PARSHA, 1, '2024-04-13'), { ...RECORD, id: 1, aliyah: 1, date_read: '2024-04-13' }]]);
     (useReadingCrud as Mock).mockReturnValue(makeCrud({ canWrite: true, readingsById }));
     (useApp as Mock).mockReturnValue(makeCtx({ allRows: [dpRow(1), dpRow(2)], hosafotReadings: [] }));
     renderWithProviders(<ReadingLog />);
-    // Component rows mount only once the combined card is opened.
-    await userEvent.click(screen.getByRole('button', { name: /Tazria-Metzora/ }));
-    // Two component rows resolve to records → two edit controls; the combined summary adds none.
-    expect(screen.getAllByTitle('Edit')).toHaveLength(2);
+    expect(screen.queryByTitle('Edit')).toBeNull();
+  });
+
+  it('offers edit-all for a session of more than one aliyah, counting aliyot as the reader does', async () => {
+    const row = (aliyah: number) => makeRow({ sefer: MOCK_SEFER, parsha: MOCK_PARSHA, aliyah, isRead: true, orig: '2024-04-13', directOrig: '2024-04-13', yearRead: 2024 });
+    const crud = makeCrud({ canWrite: true });
+    (crud.session.aliyahCount as Mock).mockReturnValue(2);
+    (useReadingCrud as Mock).mockReturnValue(crud);
+    (useApp as Mock).mockReturnValue(makeCtx({ allRows: [row(1), row(2)], hosafotReadings: [] }));
+    renderWithProviders(<ReadingLog />);
+    await userEvent.click(screen.getByRole('button', { name: /2 aliyot/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit all 2 aliyot' }));
+    expect(crud.session.startEdit).toHaveBeenCalledWith(expect.objectContaining({ date: '2024-04-13', service: 'morning' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete all' }));
+    expect(crud.session.confirmDeleteSession).toHaveBeenCalledWith(expect.objectContaining({ date: '2024-04-13' }), 'all 2 aliyot');
   });
 });
 

@@ -105,7 +105,7 @@ function getConn() {
   return dbPromise;
 }
 
-const db = createNativeDb(getConn);
+const { db, transact } = createNativeDb(getConn);
 
 export async function fetchCanWrite(): Promise<boolean> {
   return true;
@@ -261,7 +261,7 @@ export async function importDatabase(file: File): Promise<ImportResult> {
 const repo = createRepository(db, async (query, params = []) => {
   const conn = await getConn();
   return (await conn.query(query, params)).values ?? [];
-});
+}, transact);
 
 export const { fetchMeta, fetchAliyot, fetchReadings, fetchLocationStats, fetchOccasions, fetchOccasionAliyot, fetchSpecialReadings, fetchWeekdayAliyot, fetchHosafotReadings } = repo;
 
@@ -321,3 +321,5 @@ export const deleteWeekdayReading  = logged('deleteWeekdayReading', repo.deleteW
 export const postHosafah           = logged('postHosafah', repo.postHosafah);
 export const putHosafah            = logged('putHosafah', repo.putHosafah);
 export const deleteHosafah         = logged('deleteHosafah', repo.deleteHosafah);
+export const putSession            = logged('putSession', repo.putSession);
+export const deleteSession         = logged('deleteSession', repo.deleteSession);

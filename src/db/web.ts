@@ -1,4 +1,4 @@
-import type { HebcalData, MetaResult, RawRow, ReadingRecord, LocationStat, PostReadingBody, PutReadingBody, OccasionRecord, RawOccasionAliyahRow, RawSpecialReadingRow, PostSpecialReadingBody, RawWeekdayAliyahRow, PostWeekdayReadingBody, RawHosafahRow, PostHosafahBody, AuthStatus } from '../types/index.js';
+import type { HebcalData, MetaResult, RawRow, ReadingRecord, LocationStat, PostReadingBody, PutReadingBody, OccasionRecord, RawOccasionAliyahRow, RawSpecialReadingRow, PostSpecialReadingBody, RawWeekdayAliyahRow, PostWeekdayReadingBody, RawHosafahRow, PostHosafahBody, AuthStatus, PutSessionBody, SessionIds } from '../types/index.js';
 import { logEvent } from '../utils/logger-client/index.js';
 import { NO_HOLIDAY_DATES } from '../utils/occasionDates.js';
 
@@ -136,3 +136,10 @@ export const putHosafah    = (id: number, body: { date_read: string; note?: stri
   mutateVoid(`/api/readings/hosafot/${id}`, 'PUT', body, 'Error updating hosafah reading.');
 export const deleteHosafah = (id: number): Promise<void> =>
   del(`/api/readings/hosafot/${id}`, 'Error deleting hosafah reading.');
+
+// ── sessions ──────────────────────────────────────────────────────────────────
+
+export const putSession    = (body: PutSessionBody): Promise<void> =>
+  mutateVoid('/api/readings/session', 'PUT', body, 'Error updating session.');
+export const deleteSession = (ids: SessionIds): Promise<void> =>
+  mutateVoid('/api/readings/session/delete', 'POST', ids, 'Error deleting session.');

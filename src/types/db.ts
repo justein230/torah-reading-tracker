@@ -94,6 +94,8 @@ export interface ReadingRecord {
   location: string;
   reading_type: 'standard' | 'double_parsha' | 'additional';
   pair_name?: string;
+  /** readings.pair_id: set when the aliyah was read as part of a double parsha (also on its re-reads). */
+  pair_id?: number | null;
 }
 
 // ── DB fetch / mutation API (shared by web.ts and native.ts) ──────────────────
@@ -147,6 +149,41 @@ export interface PutReadingBody {
   location?: string;
 }
 
+// ── Sessions (every aliyah read in one service, edited or deleted together) ────
+
+/** Existing rows of one table in a session: which stay (and take the new details) and which go. */
+export interface SessionRowIds {
+  keep:   number[];
+  remove: number[];
+}
+
+/** SessionRowIds plus new rows to insert, which take the session's date and details. */
+export interface SessionChange<A> extends SessionRowIds {
+  add: A[];
+}
+
+export type SessionReadingAdd = Pick<PostReadingBody, 'parsha' | 'aliyah' | 'reading_type' | 'pair_id'>;
+
+export interface PutSessionBody {
+  date_read: string;
+  /** Written to readings.occasion and to the other tables' note. Omitted: each row keeps its own. */
+  occasion?: string;
+  /** Omitted: each row keeps its own. */
+  location?: string;
+  readings?: SessionChange<SessionReadingAdd>;
+  special?:  SessionChange<{ occasion_aliyah_id: number }>;
+  weekday?:  SessionChange<{ weekday_aliyah_id: number }>;
+  hosafot?:  SessionRowIds;
+}
+
+/** Every row of a session, per table, for deleting it whole. */
+export interface SessionIds {
+  readings: number[];
+  special:  number[];
+  weekday:  number[];
+  hosafot:  number[];
+}
+
 export interface AuthStatus {
   authMode: 'password' | 'header' | 'none';
   insecureConfig: boolean;
@@ -180,6 +217,8 @@ export interface DbApi {
   postHosafah: (body: PostHosafahBody) => Promise<{ id: number }>;
   putHosafah: (id: number, body: { date_read: string; note?: string; location?: string }) => Promise<void>;
   deleteHosafah: (id: number) => Promise<void>;
+  putSession: (body: PutSessionBody) => Promise<void>;
+  deleteSession: (ids: SessionIds) => Promise<void>;
 }
 
 // ── Occasion catalog types ────────────────────────────────────────────────────

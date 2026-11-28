@@ -2,9 +2,9 @@
 
 import { beforeEach, describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
-import { createDb } from '../../src/db/drizzle-server';
+import { createDb, createServerTransact } from '../../src/db/drizzle-server';
 import { initDb } from '../../src/db/init';
-import { createRepository, RepoError, cleanText, cleanOrNull, isUniqueConstraint, type Repository } from '../../src/db/repository';
+import { createRepository, createTransact, RepoError, cleanText, cleanOrNull, isUniqueConstraint, type Repository } from '../../src/db/repository';
 import { localDateStr } from '../../src/utils/dates';
 import { MIGRATIONS_DIR } from '../helpers/migrations';
 
@@ -20,7 +20,7 @@ beforeEach(() => {
   raw.pragma('foreign_keys = OFF');
   initDb(raw, MIGRATIONS_DIR);
   raw.pragma('foreign_keys = ON');
-  repo = createRepository(createDb(raw), async (sql, params = []) => raw.prepare(sql).all(...params));
+  repo = createRepository(createDb(raw), async (sql, params = []) => raw.prepare(sql).all(...params), createServerTransact(() => raw));
 });
 
 const one = <T = Record<string, unknown>>(sql: string, ...params: unknown[]) => raw.prepare(sql).get(...params) as T;
@@ -252,5 +252,187 @@ describe('fetchOccasions', () => {
   it('maps snake_case columns to the camelCase OccasionRecord', async () => {
     const [first] = await repo.fetchOccasions();
     expect(Object.keys(first ?? {}).sort()).toEqual(['category', 'id', 'name', 'nameEn', 'sortOrder']);
+  });
+});
+
+describe('createTransact', () => {
+  const control = () => {
+    const calls: string[] = [];
+    return { calls, begin: () => calls.push('begin'), commit: () => calls.push('commit'), rollback: () => calls.push('rollback') };
+  };
+
+  it('commits work that resolves and rolls back work that throws', async () => {
+    const c = control();
+    const transact = createTransact(c);
+    expect(await transact(async () => 'ok')).toBe('ok');
+    expect(await rejection(transact(async () => { throw new Error('boom'); }))).toMatchObject({ message: 'boom' });
+    expect(c.calls).toEqual(['begin', 'commit', 'begin', 'rollback']);
+  });
+
+  it('keeps the original error when the rollback fails too', async () => {
+    const transact = createTransact({ begin: () => {}, commit: () => {}, rollback: () => { throw new Error('no transaction'); } });
+    expect(await rejection(transact(async () => { throw new Error('boom'); }))).toMatchObject({ message: 'boom' });
+  });
+
+  it('runs one transaction at a time', async () => {
+    const c = control();
+    const transact = createTransact(c);
+    let release!: () => void;
+    const first  = transact(() => new Promise<void>(resolve => { release = resolve; }));
+    const second = transact(async () => { c.calls.push('second work'); });
+    await new Promise(resolve => setTimeout(resolve, 0)); // let both queue up; only the first may start
+    expect(c.calls).toEqual(['begin']);
+    release();
+    await Promise.all([first, second]);
+    expect(c.calls).toEqual(['begin', 'commit', 'begin', 'second work', 'commit']);
+  });
+});
+
+describe('sessions', () => {
+  const PARSHA = () => aliyah().parsha;
+  const count  = (table: string) => one<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`).n;
+  const occasionAliyahIds = () => (raw.prepare('SELECT id FROM occasion_aliyot WHERE occasion_id = (SELECT MIN(occasion_id) FROM occasion_aliyot) ORDER BY id LIMIT 2').all() as Array<{ id: number }>).map(r => r.id);
+  const weekdayAliyahIds  = () => (raw.prepare('SELECT id FROM weekday_aliyot ORDER BY id LIMIT 3').all() as Array<{ id: number }>).map(r => r.id);
+
+  // A Shabbat morning of aliyot 1–2 plus a holiday aliyah and a hosafah, all on 2025-01-04.
+  async function morning() {
+    const date_read = '2025-01-04';
+    const r1 = (await repo.postReading({ parsha: PARSHA(), aliyah: 1, date_read, occasion: 'one', location: 'Shul' })).id;
+    const r2 = (await repo.postReading({ parsha: PARSHA(), aliyah: 2, date_read, occasion: 'two', location: 'Shul' })).id;
+    const [oa1] = occasionAliyahIds();
+    const s1 = (await repo.postSpecialReading({ occasion_aliyah_id: oa1!, date_read, note: 'h', location: 'Shul' })).id;
+    const h1 = (await repo.postHosafah(hosafah({ date_read, location: 'Shul' }))).id;
+    return { r1, r2, s1, h1 };
+  }
+
+  it('moves every table’s rows to the new date, keeping ids, and keeps each row’s own note when none is given', async () => {
+    const { r1, r2, s1, h1 } = await morning();
+    await repo.putSession({
+      date_read: '2025-01-11', location: 'Home',
+      readings: { keep: [r1, r2], remove: [], add: [] },
+      special:  { keep: [s1], remove: [], add: [] },
+      hosafot:  { keep: [h1], remove: [] },
+    });
+    expect(raw.prepare('SELECT id, date_read, occasion, location FROM readings ORDER BY id').all()).toEqual([
+      { id: r1, date_read: '2025-01-11', occasion: 'one', location: 'Home' },
+      { id: r2, date_read: '2025-01-11', occasion: 'two', location: 'Home' },
+    ]);
+    expect(one('SELECT date_read, note, location FROM special_readings WHERE id = ?', s1)).toEqual({ date_read: '2025-01-11', note: 'h', location: 'Home' });
+    expect(one('SELECT date_read, location FROM hosafot_readings WHERE id = ?', h1)).toEqual({ date_read: '2025-01-11', location: 'Home' });
+  });
+
+  it('writes a given occasion to readings.occasion and to the other tables’ note, cleaned', async () => {
+    const { r1, s1 } = await morning();
+    await repo.putSession({ date_read: '2025-01-04', occasion: ' Chanukah\u0000 ', readings: { keep: [r1], remove: [], add: [] }, special: { keep: [s1], remove: [], add: [] } });
+    expect(one('SELECT occasion FROM readings WHERE id = ?', r1)).toEqual({ occasion: 'Chanukah' });
+    expect(one('SELECT note FROM special_readings WHERE id = ?', s1)).toEqual({ note: 'Chanukah' });
+  });
+
+  it('adds and removes aliyot, new rows taking the session’s date and details', async () => {
+    const { r1, r2, s1 } = await morning();
+    const [, oa2] = occasionAliyahIds();
+    await repo.putSession({
+      date_read: '2025-01-04', occasion: 'Shabbat', location: 'Shul',
+      readings: { keep: [r1], remove: [r2], add: [{ parsha: PARSHA(), aliyah: 3 }] },
+      special:  { keep: [], remove: [s1], add: [{ occasion_aliyah_id: oa2! }] },
+    });
+    expect(raw.prepare('SELECT a.aliyah, r.date_read, r.occasion, r.location FROM readings r JOIN aliyot a ON a.id = r.aliyah_id ORDER BY a.aliyah').all()).toEqual([
+      { aliyah: 1, date_read: '2025-01-04', occasion: 'Shabbat', location: 'Shul' },
+      { aliyah: 3, date_read: '2025-01-04', occasion: 'Shabbat', location: 'Shul' },
+    ]);
+    expect(raw.prepare('SELECT occasion_aliyah_id, note FROM special_readings').all()).toEqual([{ occasion_aliyah_id: oa2, note: 'Shabbat' }]);
+  });
+
+  it('adds weekday aliyot to a weekday session', async () => {
+    const [w1, w2] = weekdayAliyahIds();
+    const id = (await repo.postWeekdayReading({ weekday_aliyah_id: w1!, date_read: '2025-01-06' })).id;
+    await repo.putSession({ date_read: '2025-01-09', weekday: { keep: [id], remove: [], add: [{ weekday_aliyah_id: w2! }] } });
+    expect(raw.prepare('SELECT weekday_aliyah_id, date_read FROM weekday_readings ORDER BY weekday_aliyah_id').all()).toEqual([
+      { weekday_aliyah_id: w1, date_read: '2025-01-09' },
+      { weekday_aliyah_id: w2, date_read: '2025-01-09' },
+    ]);
+  });
+
+  it('409s a move onto a date the aliyah was already read, and changes nothing', async () => {
+    const { r1, r2, s1 } = await morning();
+    await repo.postReading({ parsha: PARSHA(), aliyah: 2, date_read: '2025-01-11' });
+    const before = raw.prepare('SELECT * FROM readings ORDER BY id').all();
+    const err = await rejection(repo.putSession({
+      date_read: '2025-01-11',
+      readings: { keep: [r1, r2], remove: [], add: [] },
+      special:  { keep: [], remove: [s1], add: [] },
+    }));
+    expect(err).toMatchObject({ status: 409 });
+    expect(raw.prepare('SELECT * FROM readings ORDER BY id').all()).toEqual(before);
+    expect(count('special_readings')).toBe(1); // the removal was rolled back too
+  });
+
+  it('409s adding a weekday aliyah already read on another date, and changes nothing', async () => {
+    const [w1, w2] = weekdayAliyahIds();
+    const id = (await repo.postWeekdayReading({ weekday_aliyah_id: w1!, date_read: '2025-01-06' })).id;
+    await repo.postWeekdayReading({ weekday_aliyah_id: w2!, date_read: '2024-06-06' });
+    const err = await rejection(repo.putSession({ date_read: '2025-01-13', weekday: { keep: [id], remove: [], add: [{ weekday_aliyah_id: w2! }] } }));
+    expect(err).toMatchObject({ status: 409 });
+    expect(one('SELECT date_read FROM weekday_readings WHERE id = ?', id)).toEqual({ date_read: '2025-01-06' });
+  });
+
+  it('404s an unknown id before changing anything', async () => {
+    const { r1 } = await morning();
+    const err = await rejection(repo.putSession({ date_read: '2025-02-01', readings: { keep: [r1, 999999], remove: [], add: [] } }));
+    expect(err).toMatchObject({ status: 404, detail: 'Reading not found' });
+    expect(one('SELECT date_read FROM readings WHERE id = ?', r1)).toEqual({ date_read: '2025-01-04' });
+  });
+
+  it.each([
+    ['no date', { date_read: '' }, 'date_read is required'],
+    ['a row both kept and removed', { date_read: '2025-01-04', readings: { keep: [1], remove: [1], add: [] } }, 'A reading cannot be both kept and removed'],
+    ['nothing left in the session', { date_read: '2025-01-04', readings: { keep: [], remove: [1], add: [] } }, 'A session needs at least one aliyah; delete it instead'],
+  ])('400s %s', async (_label, body, detail) => {
+    expect(await rejection(repo.putSession(body))).toMatchObject({ status: 400, detail });
+  });
+
+  // Each aliyah's readings hold exactly one counted (standard/double_parsha) row. Removing it while a
+  // re-read remains must hand the count to the re-read, or the aliyah would show as unread.
+  it('hands the counted reading to the earliest remaining re-read when it is removed', async () => {
+    const { r1, r2 } = await morning();
+    await repo.postReading({ parsha: PARSHA(), aliyah: 1, date_read: '2025-03-01' });
+    await repo.postReading({ parsha: PARSHA(), aliyah: 1, date_read: '2025-02-01' });
+    await repo.putSession({ date_read: '2025-01-04', readings: { keep: [r2], remove: [r1], add: [] } });
+    expect(raw.prepare(`SELECT r.date_read, r.reading_type FROM readings r JOIN aliyot a ON a.id = r.aliyah_id WHERE a.aliyah = 1 ORDER BY r.date_read`).all()).toEqual([
+      { date_read: '2025-02-01', reading_type: 'standard' },
+      { date_read: '2025-03-01', reading_type: 'additional' },
+    ]);
+    expect((await repo.fetchAliyot())[0]).toMatchObject({ orig: '2025-02-01' });
+  });
+
+  it('promotes a double-parsha re-read back to double_parsha', async () => {
+    const pair = one<{ id: number; parsha: string }>('SELECT pp.id, p.name AS parsha FROM parsha_pairs pp JOIN parshiot p ON p.id = pp.parsha1_id LIMIT 1');
+    const first = (await repo.postReading({ parsha: pair.parsha, aliyah: 1, date_read: '2025-01-04', reading_type: 'double_parsha', pair_id: pair.id })).id;
+    const other = (await repo.postReading({ parsha: pair.parsha, aliyah: 2, date_read: '2025-01-04', reading_type: 'double_parsha', pair_id: pair.id })).id;
+    await repo.postReading({ parsha: pair.parsha, aliyah: 1, date_read: '2026-01-03', reading_type: 'double_parsha', pair_id: pair.id });
+    await repo.putSession({ date_read: '2025-01-04', readings: { keep: [other], remove: [first], add: [] } });
+    expect(one(`SELECT r.reading_type FROM readings r JOIN aliyot a ON a.id = r.aliyah_id WHERE a.aliyah = 1`)).toEqual({ reading_type: 'double_parsha' });
+  });
+
+  it('deletes a whole session across tables', async () => {
+    const { r1, r2, s1, h1 } = await morning();
+    const [w1] = weekdayAliyahIds();
+    const w = (await repo.postWeekdayReading({ weekday_aliyah_id: w1!, date_read: '2025-01-04' })).id;
+    await repo.deleteSession({ readings: [r1, r2], special: [s1], weekday: [w], hosafot: [h1] });
+    expect([count('readings'), count('special_readings'), count('weekday_readings'), count('hosafot_readings')]).toEqual([0, 0, 0, 0]);
+  });
+
+  it('deleting a session 404s on an unknown id without deleting the rest, and 400s when empty', async () => {
+    const { r1, s1 } = await morning();
+    expect(await rejection(repo.deleteSession({ readings: [r1], special: [s1, 999999], weekday: [], hosafot: [] }))).toMatchObject({ status: 404 });
+    expect([count('readings'), count('special_readings')]).toEqual([2, 1]);
+    expect(await rejection(repo.deleteSession({ readings: [], special: [], weekday: [], hosafot: [] }))).toMatchObject({ status: 400 });
+  });
+
+  it('deleting a session hands the count to a remaining re-read', async () => {
+    const { r1, r2 } = await morning();
+    await repo.postReading({ parsha: PARSHA(), aliyah: 1, date_read: '2025-02-01' });
+    await repo.deleteSession({ readings: [r1, r2], special: [], weekday: [], hosafot: [] });
+    expect(one('SELECT reading_type FROM readings')).toEqual({ reading_type: 'standard' });
   });
 });
