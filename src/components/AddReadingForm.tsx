@@ -11,6 +11,7 @@ import { buildGroupedOptions } from '../utils/form-options.js';
 import { weekdayAliyahLabel, occasionAliyahLabel } from '../utils/aliyahOptions.js';
 import { CATEGORY_LABELS_FORM } from '../constants.js';
 import { ParshaField } from './shared/ParshaField.js';
+import { LocationField } from './shared/LocationField.js';
 import { useParshaForDate, type ParshaForDate } from '../hooks/useParshaForDate.js';
 import type { ManageForm, MappedRow } from '../types/index.js';
 
@@ -476,7 +477,7 @@ export function AddReadingForm({
         onChange={e => setField('occasion', e.target.value)}
         mb={12}
       />
-      <TextInput label="Location (optional)"  placeholder="e.g. Home, Shul"        value={form.location} onChange={e => setField('location', e.target.value)} mb={16} />
+      <LocationField value={form.location} onChange={v => setField('location', v)} mb={16} />
 
       {msg.text && <Text size="sm" mb={12} style={{ color: msg.error ? 'var(--error)' : 'var(--success)' }}>{msg.text}</Text>}
 

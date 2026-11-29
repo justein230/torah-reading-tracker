@@ -1,5 +1,6 @@
 import { MultiSelect, TextInput, Button, Group, Text } from '@mantine/core';
 import { DateField } from './shared/DateField.js';
+import { LocationField } from './shared/LocationField.js';
 import type { SessionEditState } from '../hooks/useReadingCrud.js';
 
 const MIXED = 'Differs between aliyot — leave blank to keep each';
@@ -44,11 +45,10 @@ export function SessionEditForm({ session }: Readonly<{ session: SessionEditStat
         onChange={e => session.setOccasion(e.target.value)}
         mb={12}
       />
-      <TextInput
-        label="Location (optional)"
-        placeholder={details.location.mixed ? MIXED : 'e.g. Home, Shul'}
+      <LocationField
+        placeholder={details.location.mixed ? MIXED : undefined}
         value={edit.location}
-        onChange={e => session.setLocation(e.target.value)}
+        onChange={session.setLocation}
         mb={16}
       />
 
