@@ -4,6 +4,7 @@ import IconInfoCircle from '@tabler/icons-react/dist/esm/icons/IconInfoCircle.mj
 import { useApp } from './context/AppContext.js';
 import { useTabIndicator } from './hooks/useTabIndicator.js';
 import { usePullToRefresh } from './hooks/usePullToRefresh.js';
+import { useKeepFocusedFieldVisible } from './hooks/useKeepFocusedFieldVisible.js';
 import { TABS, TAB_LABELS, WHATIF_DOCK_BREAKPOINT, WHATIF_DOCK_WIDTH } from './constants.js';
 import { fetchAuthStatus } from './api.js';
 import SettingsDrawer from './components/SettingsDrawer.js';
@@ -43,6 +44,7 @@ export default function App() {
     await Promise.all([refresh(), refreshSpecial(), refreshWeekday(), refreshHosafot(), refreshCanWrite()]);
   }, [refresh, refreshSpecial, refreshWeekday, refreshHosafot, refreshCanWrite]);
   const { pullDistance, phase: pullPhase } = usePullToRefresh(mainRef, handlePullToRefresh);
+  useKeepFocusedFieldVisible();
 
   // The tabs row is hidden below 768px (see .app-tabs-bar in global.css), so the header's
   // natural height shrinks on mobile. Measure it directly instead of hardcoding two heights.

@@ -1,0 +1,49 @@
+import { revealDelta, visibleBottomEdge } from '../../../src/utils/keyboardScroll.js';
+
+describe('revealDelta', () => {
+  it('is 0 when the field is already visible with room to spare', () => {
+    expect(revealDelta({ top: 100, bottom: 140 }, 0, 400, 12)).toBe(0);
+  });
+
+  it('scrolls down by the hidden amount plus the margin when the field is behind the keyboard', () => {
+    expect(revealDelta({ top: 500, bottom: 540 }, 0, 400, 12)).toBe(152);
+  });
+
+  it('scrolls down when only the bottom margin is cut off', () => {
+    expect(revealDelta({ top: 350, bottom: 395 }, 0, 400, 12)).toBe(7);
+  });
+
+  it('scrolls up (negative) when the field is above the visible area', () => {
+    expect(revealDelta({ top: 30, bottom: 70 }, 60, 400, 12)).toBe(-42);
+  });
+
+  it('aligns the top of a field taller than the visible area', () => {
+    expect(revealDelta({ top: 200, bottom: 700 }, 0, 400, 12)).toBe(188);
+  });
+
+  it('scrolls a too-tall field that starts above the area back to its top', () => {
+    expect(revealDelta({ top: 20, bottom: 700 }, 50, 400, 12)).toBe(-42);
+  });
+
+  it('is 0 for a too-tall field whose top is already aligned', () => {
+    expect(revealDelta({ top: 12, bottom: 700 }, 0, 400, 12)).toBe(0);
+  });
+});
+
+describe('visibleBottomEdge', () => {
+  it('is the visual viewport bottom when there is no footer', () => {
+    expect(visibleBottomEdge(0, 350, null)).toBe(350);
+  });
+
+  it('accounts for a scrolled visual viewport', () => {
+    expect(visibleBottomEdge(80, 350, null)).toBe(430);
+  });
+
+  it('stops at the bottom nav when it sits above the keyboard', () => {
+    expect(visibleBottomEdge(0, 350, 290)).toBe(290);
+  });
+
+  it('ignores a bottom nav hidden behind the keyboard', () => {
+    expect(visibleBottomEdge(0, 350, 780)).toBe(350);
+  });
+});

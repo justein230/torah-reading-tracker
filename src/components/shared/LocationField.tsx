@@ -13,7 +13,7 @@ interface LocationFieldProps {
  * Free-text location input that suggests places already read at once a letter is typed.
  * Filtering is done up front by filterLocations, so Mantine's own filter is a pass-through.
  */
-export function LocationField({ value, onChange, placeholder = 'e.g. Home, Shul', mb }: LocationFieldProps) {
+export function LocationField({ value, onChange, placeholder = 'e.g. Home, Shul', mb }: Readonly<LocationFieldProps>) {
   const known       = useKnownLocations();
   const suggestions = filterLocations(known, value);
 
