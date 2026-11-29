@@ -305,7 +305,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## MIT License
 
-Covers: `io.ionic.libs:ionfilesystem-android:1.1.1`
+Covers: `io.ionic.libs:ionfilesystem-android:2.0.0`
 
 - ionfilesystem-android: Ionic
 
