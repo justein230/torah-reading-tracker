@@ -2,9 +2,11 @@
 export const REVEAL_MARGIN = 12;
 
 /**
- * How far to scroll (px; positive scrolls down) so a field spanning [top, bottom] sits inside the
- * visible band [visibleTop, visibleBottom] with `margin` to spare. 0 when it is already fully visible.
- * A field taller than the band is aligned by its top, so the part being typed into stays in view.
+ * How far to scroll (px; positive scrolls down) to bring a field spanning [top, bottom] into the
+ * visible band [visibleTop, visibleBottom]. 0 when it is already fully visible with `margin` to spare.
+ * Otherwise the field is centred in the band rather than pressed against its edge, so it doesn't end
+ * up jammed under the header or just above the keyboard. A field taller than the band is aligned by
+ * its top, so the part being typed into stays in view.
  */
 export function revealDelta(
   field: { top: number; bottom: number },
@@ -16,8 +18,8 @@ export function revealDelta(
   const below   = field.bottom + margin > visibleBottom;
   const tooTall = field.bottom - field.top + 2 * margin > visibleBottom - visibleTop;
 
-  if (above || tooTall) return field.top - margin - visibleTop;
-  if (below)            return field.bottom + margin - visibleBottom;
+  if (tooTall)          return field.top - margin - visibleTop;
+  if (above || below)   return (field.top + field.bottom) / 2 - (visibleTop + visibleBottom) / 2;
   return 0;
 }
 

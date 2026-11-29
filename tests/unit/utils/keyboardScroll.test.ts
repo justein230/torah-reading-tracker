@@ -37,16 +37,18 @@ describe('revealDelta', () => {
     expect(revealDelta({ top: 100, bottom: 140 }, 0, 400, 12)).toBe(0);
   });
 
-  it('scrolls down by the hidden amount plus the margin when the field is behind the keyboard', () => {
-    expect(revealDelta({ top: 500, bottom: 540 }, 0, 400, 12)).toBe(152);
+  it('centres a field hidden behind the keyboard in the visible area', () => {
+    // field centre 520 − band centre 200
+    expect(revealDelta({ top: 500, bottom: 540 }, 0, 400, 12)).toBe(320);
   });
 
-  it('scrolls down when only the bottom margin is cut off', () => {
-    expect(revealDelta({ top: 350, bottom: 395 }, 0, 400, 12)).toBe(7);
+  it('centres a field whose bottom margin is cut off', () => {
+    expect(revealDelta({ top: 350, bottom: 395 }, 0, 400, 12)).toBe(172.5);
   });
 
-  it('scrolls up (negative) when the field is above the visible area', () => {
-    expect(revealDelta({ top: 30, bottom: 70 }, 60, 400, 12)).toBe(-42);
+  it('scrolls up (negative) to centre a field above the visible area', () => {
+    // field centre 50 − band centre 230
+    expect(revealDelta({ top: 30, bottom: 70 }, 60, 400, 12)).toBe(-180);
   });
 
   it('aligns the top of a field taller than the visible area', () => {

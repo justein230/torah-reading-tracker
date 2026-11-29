@@ -72,10 +72,18 @@ function revealFocusedField() {
 export const SETTLE_MS = 1000;
 
 /**
+ * How long (ms) the visual viewport must go without resizing before the field is revealed for the new
+ * size. Android reports an in-between size as the keyboard opens (e.g. 141px tall, then 496px 20ms
+ * later); revealing for that one treats the field as taller than the visible area and pins it to the
+ * top edge, under the header, where the real size then leaves it.
+ */
+export const RESIZE_QUIET_MS = 100;
+
+/**
  * Keeps the focused text field visible above the on-screen keyboard. The page body is pinned in place
  * (see global.css) and the keyboard only shrinks the visual viewport, so the browser's own
  * scroll-into-view thinks a field behind the keyboard is already on screen, and doesn't know about the
- * fixed header and bottom nav. This re-reveals the field when the keyboard opens or resizes, when the
+ * fixed header and bottom nav. This re-reveals the field once the keyboard has finished opening or resizing, when the
  * browser pans the page to the field just after that, when focus moves to another field, and on every
  * keystroke (so typing brings back a field the user scrolled away from). Pans outside the settling
  * window are the user's own and are left alone. Mount once, at the app root.
@@ -83,6 +91,7 @@ export const SETTLE_MS = 1000;
 export function useKeepFocusedFieldVisible() {
   useEffect(() => {
     let frame = 0;
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     let settleUntil = 0;
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -92,18 +101,24 @@ export function useKeepFocusedFieldVisible() {
       settleUntil = Date.now() + SETTLE_MS;
       schedule();
     };
+    const onViewportResize = () => {
+      settleUntil = Date.now() + SETTLE_MS;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(schedule, RESIZE_QUIET_MS);
+    };
     const onViewportPan = () => {
       if (Date.now() < settleUntil) schedule();
     };
 
     const vv = window.visualViewport;
-    vv?.addEventListener('resize', startSettling);
+    vv?.addEventListener('resize', onViewportResize);
     vv?.addEventListener('scroll', onViewportPan);
     document.addEventListener('focusin', startSettling);
     document.addEventListener('input', schedule);
     return () => {
       cancelAnimationFrame(frame);
-      vv?.removeEventListener('resize', startSettling);
+      clearTimeout(resizeTimer);
+      vv?.removeEventListener('resize', onViewportResize);
       vv?.removeEventListener('scroll', onViewportPan);
       document.removeEventListener('focusin', startSettling);
       document.removeEventListener('input', schedule);

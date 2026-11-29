@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react';
 import { vi } from 'vitest';
-import { isTextField, SETTLE_MS, useKeepFocusedFieldVisible } from '../../../src/hooks/useKeepFocusedFieldVisible.js';
+import { isTextField, RESIZE_QUIET_MS, SETTLE_MS, useKeepFocusedFieldVisible } from '../../../src/hooks/useKeepFocusedFieldVisible.js';
 
 function Probe() {
   useKeepFocusedFieldVisible();
@@ -57,7 +57,8 @@ describe('useKeepFocusedFieldVisible', () => {
     Reflect.deleteProperty(window, 'visualViewport');
   });
 
-  it('scrolls a field behind the keyboard into view when the keyboard opens', () => {
+  it('centres a field behind the keyboard once the keyboard has finished opening', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const vv = mockVisualViewport();
     const { input, scrollBy } = buildPage(500);
     render(<Probe />);
@@ -65,8 +66,34 @@ describe('useKeepFocusedFieldVisible', () => {
     scrollBy.mockClear();
 
     vv.dispatchEvent(new Event('resize'));
-    // field bottom 536 + 12 margin − visible bottom 300
-    expect(scrollBy).toHaveBeenCalledWith({ top: 248 });
+    expect(scrollBy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(RESIZE_QUIET_MS);
+    // field centre 518 − centre of the visible band 100–300
+    expect(scrollBy).toHaveBeenCalledWith({ top: 318 });
+  });
+
+  it('ignores the in-between size Android reports while the keyboard opens', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const vv = mockVisualViewport(800);
+    const { input, scrollBy } = buildPage(600);
+    render(<Probe />);
+    input.focus();
+    expect(scrollBy).not.toHaveBeenCalled();
+
+    // The window shrinks to 500px for the keyboard, carrying the bottom nav up with it, but the visual
+    // viewport first reports 141px: a 41px band under the header, too short for the field, which
+    // would pin it to the top edge. The real size arrives 20ms later.
+    document.querySelector('.mantine-AppShell-footer')!.getBoundingClientRect = () => rect(440, 500);
+    vv.height = 141;
+    vv.dispatchEvent(new Event('resize'));
+    vi.advanceTimersByTime(20);
+    vv.height = 500;
+    vv.dispatchEvent(new Event('resize'));
+    vi.advanceTimersByTime(RESIZE_QUIET_MS);
+
+    // field centre 618 − centre of the visible band 100–440, once only
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    expect(scrollBy).toHaveBeenCalledWith({ top: 348 });
   });
 
   it('scrolls when a field is focused while the keyboard is already open', () => {
@@ -74,7 +101,7 @@ describe('useKeepFocusedFieldVisible', () => {
     const { input, scrollBy } = buildPage(500);
     render(<Probe />);
     input.focus();
-    expect(scrollBy).toHaveBeenCalledWith({ top: 248 });
+    expect(scrollBy).toHaveBeenCalledWith({ top: 318 });
   });
 
   it('scrolls back to the field on each keystroke', () => {
@@ -93,8 +120,8 @@ describe('useKeepFocusedFieldVisible', () => {
     const { input, scrollBy } = buildPage(620, { footerTop: 640 });
     render(<Probe />);
     input.focus();
-    // field bottom 656 + 12 − nav top 640
-    expect(scrollBy).toHaveBeenCalledWith({ top: 28 });
+    // field centre 638 − centre of the visible band 100–640
+    expect(scrollBy).toHaveBeenCalledWith({ top: 268 });
   });
 
   it('leaves a visible field alone when iOS reports its own document scroll as the pan', () => {
@@ -114,8 +141,8 @@ describe('useKeepFocusedFieldVisible', () => {
     const { input, scrollBy } = buildPage(50);
     render(<Probe />);
     input.focus();
-    // field top 50 − 12 margin − header bottom 100
-    expect(scrollBy).toHaveBeenCalledWith({ top: -62 });
+    // field centre 68 − centre of the visible band 100–300
+    expect(scrollBy).toHaveBeenCalledWith({ top: -132 });
   });
 
   it('brings back a field scrolled up past the header when typing', () => {
@@ -127,8 +154,8 @@ describe('useKeepFocusedFieldVisible', () => {
 
     input.getBoundingClientRect = () => rect(-200, -164);
     fireEvent.input(input, { target: { value: 'S' } });
-    // field top −200 − 12 margin − header bottom 100
-    expect(scrollBy).toHaveBeenCalledWith({ top: -312 });
+    // field centre −182 − centre of the visible band 100–300
+    expect(scrollBy).toHaveBeenCalledWith({ top: -382 });
   });
 
   it('reveals the whole field wrapper, so the label stays in view', () => {
@@ -141,8 +168,8 @@ describe('useKeepFocusedFieldVisible', () => {
     wrapper.appendChild(input);
     render(<Probe />);
     input.focus();
-    // wrapper top 90 − 12 margin − header bottom 100
-    expect(scrollBy).toHaveBeenCalledWith({ top: -22 });
+    // wrapper centre 138 − centre of the visible band 100–300
+    expect(scrollBy).toHaveBeenCalledWith({ top: -62 });
   });
 
   it('ignores the header and bottom nav for fields outside the main page, such as in a modal', () => {
@@ -188,8 +215,8 @@ describe('useKeepFocusedFieldVisible', () => {
 
       vi.advanceTimersByTime(SETTLE_MS - 100);
       panToBottom(vv, input);
-      // field bottom 786 + 12 margin − nav top 740
-      expect(scrollBy).toHaveBeenCalledWith({ top: 58 });
+      // field centre 768 − centre of the visible band 500–740
+      expect(scrollBy).toHaveBeenCalledWith({ top: 148 });
     });
 
     it('leaves later pans alone, since those are the user scrolling', () => {
