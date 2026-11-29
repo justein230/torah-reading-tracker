@@ -1,7 +1,8 @@
 import { screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import { MonthGrid, KindBadge, KIND_META } from '../../../src/components/CalendarGrid.js';
+import { MonthGrid, KindBadge, KIND_META, stripeShadow } from '../../../src/components/CalendarGrid.js';
 import { renderWithProviders } from '../../helpers/renderWithProviders.js';
+import { cssValue } from '../../helpers/cssValue.js';
 import { makeCalEntry } from '../../helpers/fixtures.js';
 import type { CalDayMap, CalKind, SeferMeta } from '../../../src/types/index.js';
 
@@ -155,8 +156,8 @@ describe('MonthGrid — chip styling by read state', () => {
     'gives a %s chip its kind accent as a left stripe',
     kind => {
       const { container } = renderMonth({ '2024-02-05': [makeCalEntry({ kind })] });
-      const style = chips(dayCell(container, 5))[0]!.getAttribute('style') ?? '';
-      expect(style).toContain('inset 4px 0 0 0');
+      const chip = chips(dayCell(container, 5))[0]!;
+      expect(chip.style.boxShadow).toBe(cssValue('box-shadow', stripeShadow(KIND_META[kind].accent)));
     },
   );
 

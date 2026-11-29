@@ -187,13 +187,15 @@ describe('AddReadingForm — edit mode and messages', () => {
   it('shows the error message in the error style when msg.error is true', () => {
     renderEdit({ msg: { text: 'Could not save reading', error: true } });
     const msgEl = screen.getByText('Could not save reading');
-    expect(msgEl).toHaveStyle({ color: 'var(--error)' });
+    // Inline style, not toHaveStyle: jsdom's computed style resolves var(), and the
+    // test environment defines no --error/--success custom properties.
+    expect(msgEl.style.color).toBe('var(--error)');
   });
 
   it('shows a success message when msg.error is false', () => {
     renderEdit({ msg: { text: 'Reading saved', error: false } });
     const msgEl = screen.getByText('Reading saved');
-    expect(msgEl).toHaveStyle({ color: 'var(--success)' });
+    expect(msgEl.style.color).toBe('var(--success)');
   });
 
   it('calls submit when the submit button is clicked', () => {

@@ -1,8 +1,9 @@
 import { screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import Calendar from '../../../src/components/Calendar.js';
-import { KIND_META } from '../../../src/components/CalendarGrid.js';
+import { KIND_META, stripeShadow } from '../../../src/components/CalendarGrid.js';
 import { renderWithProviders } from '../../helpers/renderWithProviders.js';
+import { cssValue } from '../../helpers/cssValue.js';
 import { makeCtx } from '../../helpers/appContextMock.js';
 
 vi.mock('../../../src/context/AppContext.js', () => ({ useApp: vi.fn() }));
@@ -165,7 +166,7 @@ describe('Calendar — legend', () => {
 
     expect(stripes).toHaveLength(ACCENTED.length);
     ACCENTED.forEach((kind, i) => {
-      expect(stripes[i]!.style.boxShadow).toContain(KIND_META[kind].accent);
+      expect(stripes[i]!.style.boxShadow).toBe(cssValue('box-shadow', stripeShadow(KIND_META[kind].accent)));
     });
   });
 
