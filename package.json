@@ -101,7 +101,7 @@
     "concurrently": "^10.0.7",
     "cross-env": "^10.1.0",
     "drizzle-kit": "^0.31.11",
-    "electron": "^42.11.18",
+    "electron": "^45.5.0",
     "electron-builder": "^26.18.1",
     "jsdom": "^31.0.1",
     "license-checker-rseidelsohn": "^5.0.1",
