@@ -48,10 +48,7 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - run: npm ci --ignore-scripts
-      - name: Build better-sqlite3 (prefer prebuilt binary)
-        working-directory: node_modules/better-sqlite3
-        run: ../.bin/prebuild-install || npm run build-release
+      - run: npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - run: node scripts/build-electron.mjs
       - run: npx electron-rebuild
       - name: Package and publish
@@ -75,10 +72,7 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - run: npm ci --ignore-scripts
-      - name: Build better-sqlite3 (prefer prebuilt binary)
-        working-directory: node_modules/better-sqlite3
-        run: ../.bin/prebuild-install || npm run build-release
+      - run: npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - run: node scripts/build-electron.mjs
       - run: npx electron-rebuild
       - name: Package and publish
@@ -102,10 +96,7 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - run: npm ci --ignore-scripts
-      - name: Build better-sqlite3 (prefer prebuilt binary)
-        working-directory: node_modules/better-sqlite3
-        run: ../.bin/prebuild-install || npm run build-release
+      - run: npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - name: Install rpmbuild (needed for the rpm target)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
       - run: node scripts/build-electron.mjs

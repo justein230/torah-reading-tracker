@@ -32,14 +32,9 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
+      # No native build step: better-sqlite3 13+ ships N-API prebuilt binaries inside
+      # the package, so it loads straight after an --ignore-scripts install.
       - run: npm ci --ignore-scripts
-      # better-sqlite3's own install is `prebuild-install || node-gyp rebuild`: it
-      # downloads a prebuilt binary in seconds. `npm rebuild` bypasses that script
-      # (binding.gyp present) and always node-gyp-compiles from source (~90s), so call
-      # prebuild-install directly and fall back to a source build only if none exists.
-      - name: Build better-sqlite3 (prefer prebuilt binary)
-        working-directory: node_modules/better-sqlite3
-        run: ../.bin/prebuild-install || npm run build-release
       - run: npm run typecheck
       - run: npm test
 

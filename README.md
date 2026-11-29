@@ -73,7 +73,7 @@ torah/
 ├── Dockerfile            # Multi-stage build for the Docker deployment
 ├── docker-compose.yml    # Local/self-host Compose config (builds the image)
 ├── torah-api.service     # systemd unit file (bare-Node deployment)
-├── build-all.sh          # Cross-platform Electron packaging script (Windows/Mac/Linux, uses prebuilt native binaries)
+├── build-all.sh          # Cross-platform Electron packaging script (Windows/Mac/Linux)
 └── deploy.sh             # Deployment script (Docker by default, or DEPLOY_MODE=systemd)
 ```
 
@@ -172,11 +172,10 @@ npm run electron:dev    # dev mode with hot reload
 npm run electron:build  # package as distributable (current platform)
 ```
 
-To cross-build the Electron app for Windows/Mac/Linux from prebuilt native `better-sqlite3` binaries, use `build-all.sh` (run `bash build-all.sh` with no arguments to see usage):
+To cross-build the Electron app for Windows/Mac/Linux, use `build-all.sh` (run `bash build-all.sh` with no arguments to see usage). `better-sqlite3` ships N-API prebuilt binaries for every platform, so nothing has to be compiled or collected first:
 
 ```bash
-bash build-all.sh --collect     # save this platform's compiled binary as a prebuild
-bash build-all.sh --build-all   # build all three platforms using the collected prebuilds
+bash build-all.sh --build-all   # build all three platforms
 ```
 
 ## Capacitor (Mobile)
