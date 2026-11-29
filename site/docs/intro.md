@@ -21,7 +21,11 @@ Torah Reading Tracker records the aliyot you read and shows your progress throug
 
 **Desktop**
 
-[Download the desktop app](https://github.com/justein230/torah-reading-tracker/releases) for Windows, macOS (13 Ventura or later), or Linux.
+[Download the desktop app](https://github.com/justein230/torah-reading-tracker/releases) for:
+
+- Windows 10 or later
+- macOS 13 Ventura or later
+- Linux (64-bit, as an AppImage, `.deb` or `.rpm`)
 
 </div>
 
