@@ -548,31 +548,49 @@ function useSessionEdit(readings: ReadingRecord[], loadReadings: () => Promise<v
 
 export type SessionEditState = ReturnType<typeof useSessionEdit>;
 
+/** The sefer/parsha lookups buildFormOptions needs, as one memoized object. */
+function useFormSeferMeta(): FormSeferMeta {
+  const { SEFER_ORDER, SEFER_MAP, TLIT, parshaIndex, parshaById } = useApp();
+  return useMemo(
+    () => ({ SEFER_ORDER, SEFER_MAP, parshaIndex, TLIT, parshaById }),
+    [SEFER_ORDER, SEFER_MAP, parshaIndex, TLIT, parshaById],
+  );
+}
+
 /**
- * Bundles the entire readings CRUD surface (add form, edit modal, delete confirmations, write access,
- * and the standard-reading id lookup) so the Reading Log can host it. Extracted from the old
- * Manage page.
+ * The add-reading form's state, submit and select options. Kept apart from useReadingCrud so the
+ * form's state lives in the component that shows it: typing in the form then re-renders only the
+ * form, not the whole Reading Log. `loadReadings` is useReadingCrud's, so a saved reading reaches
+ * the log's record lookup (and gets its edit/delete controls).
+ */
+export function useAddReading(loadReadings: () => Promise<void>) {
+  const { allRows, pairs, refresh, refreshSpecial, weekdayAliyot, refreshWeekday, refreshHosafot } = useApp();
+  const add = useAddForm({ refresh, refreshSpecial, refreshWeekday, refreshHosafot, loadReadings }, allRows, pairs, weekdayAliyot);
+
+  const seferMeta = useFormSeferMeta();
+  const { parsha, readingType, pairId } = add.form;
+  const options = useMemo(
+    () => buildFormOptions({ parsha, readingType, pairId }, allRows, pairs, seferMeta),
+    [parsha, readingType, pairId, allRows, pairs, seferMeta]);
+
+  return { add, options };
+}
+
+/**
+ * Bundles the Reading Log's readings CRUD surface (edit modal, session edit, delete confirmations,
+ * write access, and the standard-reading id lookup). The add form is separate: see useAddReading.
  */
 export function useReadingCrud() {
-  const { allRows, SEFER_ORDER, SEFER_MAP, TLIT, parshaIndex, pairs, parshaById, refresh,
-          refreshSpecial, weekdayAliyot, refreshWeekday, refreshHosafot, canWrite } = useApp();
+  const { allRows, pairs, refresh, refreshSpecial, refreshWeekday, refreshHosafot, canWrite } = useApp();
 
   const { readings, loadReadings, confirmDelete, confirmDeleteSpecial, confirmDeleteWeekday, confirmDeleteHosafah }
     = useManageData(refresh, refreshSpecial, refreshWeekday, refreshHosafot);
 
-  const add  = useAddForm({ refresh, refreshSpecial, refreshWeekday, refreshHosafot, loadReadings }, allRows, pairs, weekdayAliyot);
   const edit = useEditModal(refresh, refreshSpecial, refreshWeekday, refreshHosafot, loadReadings, allRows, pairs);
   const session = useSessionEdit(readings, loadReadings);
 
-  const seferMeta = useMemo<FormSeferMeta>(
-    () => ({ SEFER_ORDER, SEFER_MAP, parshaIndex, TLIT, parshaById }),
-    [SEFER_ORDER, SEFER_MAP, parshaIndex, TLIT, parshaById],
-  );
-  const { parsha: addParsha, readingType: addType, pairId: addPairId } = add.form;
+  const seferMeta = useFormSeferMeta();
   const { parsha: editParsha, readingType: editType, pairId: editPairId } = edit.form;
-  const addOptions  = useMemo(
-    () => buildFormOptions({ parsha: addParsha, readingType: addType, pairId: addPairId }, allRows, pairs, seferMeta),
-    [addParsha, addType, addPairId, allRows, pairs, seferMeta]);
   const editOptions = useMemo(
     () => buildFormOptions({ parsha: editParsha, readingType: editType, pairId: editPairId }, allRows, pairs, seferMeta),
     [editParsha, editType, editPairId, allRows, pairs, seferMeta]);
@@ -587,7 +605,7 @@ export function useReadingCrud() {
   return {
     canWrite,
     readingsById,
-    add, addOptions,
+    loadReadings,
     edit, editOptions,
     session,
     confirmDelete, confirmDeleteSpecial, confirmDeleteWeekday, confirmDeleteHosafah,

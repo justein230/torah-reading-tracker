@@ -30,8 +30,7 @@ function makeCrud(over: Partial<Crud> = {}): Crud {
   return {
     canWrite: false,
     readingsById: new Map(),
-    add: { form: {}, setField: vi.fn(), msg: { text: '', error: false }, reset: vi.fn(), submit: vi.fn() },
-    addOptions: { parshaOptions: [], aliyahOptions: [] },
+    loadReadings: vi.fn(),
     edit: {
       open: false, form: {}, setField: vi.fn(), editId: null, editSpecialId: null, editWeekdayId: null,
       editHosafahId: null, recreate: false, locked: false, msg: { text: '', error: false },

@@ -80,7 +80,7 @@ vi.mock('../../../src/components/AddReadingForm.js', () => ({
   ),
 }));
 
-import { useReadingCrud } from '../../../src/hooks/useReadingCrud.js';
+import { useReadingCrud, useAddReading } from '../../../src/hooks/useReadingCrud.js';
 import { AddReadingForm } from '../../../src/components/AddReadingForm.js';
 import * as api from '../../../src/api.js';
 import { postHosafah, deleteHosafah, putHosafah } from '../../../src/api.js';
@@ -96,6 +96,7 @@ function Harness({ special, weekday, hosafah }: {
   hosafah?: MappedHosafah;
 } = {}) {
   const crud = useReadingCrud();
+  const { add, options: addOptions } = useAddReading(crud.loadReadings);
   const records = [...crud.readingsById.values()];
   return (
     <div>
@@ -119,10 +120,10 @@ function Harness({ special, weekday, hosafah }: {
       )}
       {crud.canWrite && (
         <AddReadingForm
-          form={crud.add.form} setField={crud.add.setField} editId={null} recreate={false} locked={false}
-          msg={crud.add.msg} formTitle="Add Reading" submitLabel="Add Reading"
-          doRecreate={() => {}} submit={() => void crud.add.submit()} resetForm={crud.add.reset}
-          parshaOptions={crud.addOptions.parshaOptions} aliyahOptions={crud.addOptions.aliyahOptions}
+          form={add.form} setField={add.setField} editId={null} recreate={false} locked={false}
+          msg={add.msg} formTitle="Add Reading" submitLabel="Add Reading"
+          doRecreate={() => {}} submit={() => void add.submit()} resetForm={add.reset}
+          parshaOptions={addOptions.parshaOptions} aliyahOptions={addOptions.aliyahOptions}
         />
       )}
       {crud.edit.open && (

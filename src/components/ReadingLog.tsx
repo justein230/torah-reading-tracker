@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import './ReadingLog.css';
-import { Box, Modal, ActionIcon, Group, Text, Button } from '@mantine/core';
+import { Box, Modal, ActionIcon, Group, Button } from '@mantine/core';
 import { useApp } from '../context/AppContext.js';
 import { fmtDate, groupBy } from '../utils/format.js';
 import { TODAY_STR } from '../api.js';
@@ -8,6 +8,7 @@ import { EmptyState } from './shared/EmptyState.js';
 import { CollapsibleRow } from './shared/CollapsibleRow.js';
 import { ReadingRow } from './shared/ReadingRow.js';
 import { AddReadingForm } from './AddReadingForm.js';
+import { AddReadingSection } from './AddReadingSection.js';
 import { useReadingCrud, readingKey } from '../hooks/useReadingCrud.js';
 import {
   collectReadings, collectSpecialEntries, collectWeekdayEntries, collectHosafotEntries,
@@ -397,20 +398,7 @@ export default function ReadingLog() {
     <Box>
       {crud.canWrite && (
         <>
-          <div className="add-reading-section">
-            <CollapsibleRow summary={<Text fw={600}>Add a Reading</Text>}>
-              <div className="add-reading-body">
-                <AddReadingForm
-                  form={crud.add.form} setField={crud.add.setField} editId={null} recreate={false} locked={false} msg={crud.add.msg}
-                  formTitle="Add Reading" submitLabel="Add Reading"
-                  doRecreate={() => {}} submit={() => void crud.add.submit()} resetForm={crud.add.reset}
-                  parshaOptions={crud.addOptions.parshaOptions} aliyahOptions={crud.addOptions.aliyahOptions}
-                  selectAllValues={crud.addOptions.selectAllValues}
-                  inModal
-                />
-              </div>
-            </CollapsibleRow>
-          </div>
+          <AddReadingSection loadReadings={crud.loadReadings} />
           <Modal opened={crud.edit.open} onClose={crud.edit.close} title={crud.edit.formTitle} size="lg" centered>
             <AddReadingForm
               form={crud.edit.form} setField={crud.edit.setField} editId={crud.edit.editId} recreate={crud.edit.recreate} locked={crud.edit.locked} msg={crud.edit.msg}

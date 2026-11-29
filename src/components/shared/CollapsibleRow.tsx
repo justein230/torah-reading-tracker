@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './CollapsibleRow.css';
 
 interface CollapsibleRowProps {
@@ -12,13 +12,31 @@ interface CollapsibleRowProps {
    * beside the summary button rather than inside it, since a button can't contain buttons.
    */
   actions?: React.ReactNode;
+  /**
+   * Mount the (still collapsed) children once the browser is idle instead of on first open, so a heavy
+   * body doesn't make the opening tap stall the slide animation on slow phones.
+   */
+  preload?: boolean;
 }
 
-export function CollapsibleRow({ summary, children, accentColor, corner, actions }: Readonly<CollapsibleRowProps>) {
+/** Runs `fn` when the browser is idle (or shortly, where requestIdleCallback is missing); returns a canceller. */
+function whenIdle(fn: () => void): () => void {
+  if (typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(fn);
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(fn, 200);
+  return () => window.clearTimeout(id);
+}
+
+export function CollapsibleRow({ summary, children, accentColor, corner, actions, preload = false }: Readonly<CollapsibleRowProps>) {
   const [open, setOpen] = useState(false);
-  // Children mount on first open and stay mounted so the collapse animation still has content to hide;
-  // never-opened rows cost nothing in the DOM.
+  // Children mount on first open (or when idle, with preload) and stay mounted so the collapse animation
+  // still has content to hide; never-opened rows cost nothing in the DOM.
   const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (preload) return whenIdle(() => setEverOpened(true));
+  }, [preload]);
   const toggle = () => {
     setEverOpened(true);
     setOpen(o => !o);
