@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { revealDelta, visibleBottomEdge } from '../utils/keyboardScroll.js';
+import { revealDelta, visibleBottomEdge, visibleTopEdge } from '../utils/keyboardScroll.js';
 
 const NON_TEXT_INPUT_TYPES = new Set([
   'button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit',
@@ -22,16 +22,19 @@ function scrollParent(el: Element): HTMLElement | null {
 }
 
 /**
- * Top of the fixed bottom nav, when it can cover the field. It only overlaps the main page area, not
- * modals or drawers drawn above it, and a hidden nav (side-rail layout) has no height.
+ * The rect of the fixed AppShell header or bottom nav, when it can cover the field. Both overlay only
+ * the main page area (not modals or drawers drawn above them), and a hidden one has no height.
  */
-function footerTop(field: Element): number | null {
+function shellBarRect(field: Element, selector: string): DOMRect | null {
   if (!field.closest('.mantine-AppShell-main')) return null;
-  const rect = document.querySelector('footer')?.getBoundingClientRect();
-  return rect && rect.height > 0 ? rect.top : null;
+  const rect = document.querySelector(selector)?.getBoundingClientRect();
+  return rect && rect.height > 0 ? rect : null;
 }
 
-/** Scrolls the focused text field, if any, out from under the on-screen keyboard and bottom nav. */
+/**
+ * Scrolls the focused text field, if any, out from under the fixed header, the on-screen keyboard
+ * and the bottom nav. The field's whole wrapper is revealed, so its label stays in view too.
+ */
 function revealFocusedField() {
   const field = document.activeElement;
   if (!isTextField(field)) return;
@@ -41,10 +44,13 @@ function revealFocusedField() {
   const vv             = window.visualViewport;
   const viewportTop    = vv?.offsetTop ?? 0;
   const viewportHeight = vv?.height ?? window.innerHeight;
-  const visibleTop     = Math.max(scroller.getBoundingClientRect().top, viewportTop);
-  const visibleBottom  = visibleBottomEdge(viewportTop, viewportHeight, footerTop(field));
+  const headerBottom   = shellBarRect(field, '.mantine-AppShell-header')?.bottom ?? null;
+  const footerTop      = shellBarRect(field, '.mantine-AppShell-footer')?.top    ?? null;
+  const visibleTop     = visibleTopEdge(viewportTop, scroller.getBoundingClientRect().top, headerBottom);
+  const visibleBottom  = visibleBottomEdge(viewportTop, viewportHeight, footerTop);
 
-  const delta = revealDelta(field.getBoundingClientRect(), visibleTop, visibleBottom);
+  const target = field.closest('.mantine-InputWrapper-root') ?? field;
+  const delta  = revealDelta(target.getBoundingClientRect(), visibleTop, visibleBottom);
   if (delta !== 0) scroller.scrollBy({ top: delta });
 }
 

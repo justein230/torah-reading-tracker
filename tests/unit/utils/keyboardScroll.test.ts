@@ -1,4 +1,18 @@
-import { revealDelta, visibleBottomEdge } from '../../../src/utils/keyboardScroll.js';
+import { revealDelta, visibleBottomEdge, visibleTopEdge } from '../../../src/utils/keyboardScroll.js';
+
+describe('visibleTopEdge', () => {
+  it('is the scroll container top when there is no header', () => {
+    expect(visibleTopEdge(0, 40, null)).toBe(40);
+  });
+
+  it('stops at the bottom of the fixed header that overlays the scroll container', () => {
+    expect(visibleTopEdge(0, 0, 106)).toBe(106);
+  });
+
+  it('follows the visual viewport when the browser pans the header out of view', () => {
+    expect(visibleTopEdge(300, 0, 106)).toBe(300);
+  });
+});
 
 describe('revealDelta', () => {
   it('is 0 when the field is already visible with room to spare', () => {

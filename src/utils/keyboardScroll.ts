@@ -22,6 +22,16 @@ export function revealDelta(
 }
 
 /**
+ * Top of the area the user can actually see: the lowest of the scroll container's top, the visual
+ * viewport's top (which moves down when the browser pans the page for the keyboard) and the bottom of
+ * the fixed header, which overlays the top of the scrolling page. A header panned out of the visual
+ * viewport lies above its top and so doesn't count.
+ */
+export function visibleTopEdge(viewportTop: number, scrollerTop: number, headerBottom: number | null): number {
+  return Math.max(viewportTop, scrollerTop, headerBottom ?? -Infinity);
+}
+
+/**
  * Bottom of the area the user can actually see: the visual viewport's bottom (which rises above the
  * on-screen keyboard), or the top of the fixed bottom nav if that sits higher. A nav hidden behind
  * the keyboard is below the viewport bottom and so doesn't count.

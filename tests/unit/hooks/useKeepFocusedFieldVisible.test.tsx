@@ -18,23 +18,32 @@ function mockVisualViewport(height = 300) {
   return vv;
 }
 
-/** Page-like DOM: a scrolling .mantine-AppShell-main holding the field, and a bottom nav footer. */
+function shellBar(className: string, top: number, bottom: number) {
+  const bar = document.createElement('div');
+  bar.className = className;
+  bar.getBoundingClientRect = () => rect(top, bottom);
+  return bar;
+}
+
+/**
+ * Page-like DOM: a scrolling .mantine-AppShell-main that starts at the top of the screen, under a
+ * fixed 0–100 header, holding the field, plus a bottom nav.
+ */
 function buildPage(fieldTop: number, { footerTop = 740, input = document.createElement('input') } = {}) {
   const main = document.createElement('div');
   main.className = 'mantine-AppShell-main';
   main.style.overflowY = 'auto';
-  main.getBoundingClientRect = () => rect(60, 800);
+  main.getBoundingClientRect = () => rect(0, 800);
   const scrollBy = vi.fn();
   main.scrollBy = scrollBy as unknown as typeof main.scrollBy;
 
   input.getBoundingClientRect = () => rect(fieldTop, fieldTop + 36);
   main.appendChild(input);
 
-  const footer = document.createElement('footer');
-  footer.getBoundingClientRect = () => rect(footerTop, 800);
-
-  document.body.append(main, footer);
-  return { input, scrollBy };
+  document.body.append(
+    shellBar('mantine-AppShell-header', 0, 100), main, shellBar('mantine-AppShell-footer', footerTop, 800),
+  );
+  return { input, main, scrollBy };
 }
 
 describe('useKeepFocusedFieldVisible', () => {
@@ -86,6 +95,60 @@ describe('useKeepFocusedFieldVisible', () => {
     input.focus();
     // field bottom 656 + 12 − nav top 640
     expect(scrollBy).toHaveBeenCalledWith({ top: 28 });
+  });
+
+  it('scrolls a field hidden behind the fixed header down into view', () => {
+    mockVisualViewport();
+    const { input, scrollBy } = buildPage(50);
+    render(<Probe />);
+    input.focus();
+    // field top 50 − 12 margin − header bottom 100
+    expect(scrollBy).toHaveBeenCalledWith({ top: -62 });
+  });
+
+  it('brings back a field scrolled up past the header when typing', () => {
+    mockVisualViewport();
+    const { input, scrollBy } = buildPage(150);
+    render(<Probe />);
+    input.focus();
+    expect(scrollBy).not.toHaveBeenCalled();
+
+    input.getBoundingClientRect = () => rect(-200, -164);
+    fireEvent.input(input, { target: { value: 'S' } });
+    // field top −200 − 12 margin − header bottom 100
+    expect(scrollBy).toHaveBeenCalledWith({ top: -312 });
+  });
+
+  it('reveals the whole field wrapper, so the label stays in view', () => {
+    mockVisualViewport();
+    const { input, main, scrollBy } = buildPage(150);
+    const wrapper = document.createElement('div');
+    wrapper.className = 'mantine-InputWrapper-root';
+    wrapper.getBoundingClientRect = () => rect(90, 186); // label starts behind the header
+    main.appendChild(wrapper);
+    wrapper.appendChild(input);
+    render(<Probe />);
+    input.focus();
+    // wrapper top 90 − 12 margin − header bottom 100
+    expect(scrollBy).toHaveBeenCalledWith({ top: -22 });
+  });
+
+  it('ignores the header and bottom nav for fields outside the main page, such as in a modal', () => {
+    mockVisualViewport();
+    const { scrollBy } = buildPage(150);
+    const modalBody = document.createElement('div');
+    modalBody.style.overflowY = 'auto';
+    modalBody.getBoundingClientRect = () => rect(0, 800);
+    const modalScrollBy = vi.fn();
+    modalBody.scrollBy = modalScrollBy as unknown as typeof modalBody.scrollBy;
+    const input = document.createElement('input');
+    input.getBoundingClientRect = () => rect(50, 86); // would be behind the header if it counted
+    modalBody.appendChild(input);
+    document.body.appendChild(modalBody);
+    render(<Probe />);
+    input.focus();
+    expect(modalScrollBy).not.toHaveBeenCalled();
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 
   it('does not scroll a field that is already visible', () => {
