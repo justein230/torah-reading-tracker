@@ -75,22 +75,22 @@ export function weekdayTip(
   return { _color: wa.seferColor, _tlit: wa.parshaEn, _aliyah: `Weekday ${wa.aliyahNum}`, _tipRows: rows };
 }
 
-/**
- * One combined aliyah of a double parsha, made of the individual `rows` it covers. `coveringRows`
- * are rows whose double reading also reads this one (combined aliyah 7, for the maftir), so their
- * read and upcoming dates count as this aliyah's.
- */
-export function doublePairTip(
-  pairNameHeb: string,
-  pairNameEn: string,
-  combinedAliyahNum: number,
-  rows: MappedRow[],
-  color: string,
-  pairTotalPseukim: number,
-  tlit: Record<string, string>,
-  coveringRows: MappedRow[] = [],
-): TipData {
-  const readingRows   = [...rows, ...coveringRows];
+/** One combined aliyah of a double parsha, as its grid cell and tooltip show it. */
+export interface DoublePairCell {
+  pairNameHeb:       string;
+  pairNameEn:        string;
+  combinedAliyahNum: number;
+  /** The individual aliyot it is made of. */
+  rows:              MappedRow[];
+  /** Rows whose double reading also reads this one (combined aliyah 7, for the maftir), so their read and upcoming dates count as its own. */
+  coveringRows:      MappedRow[];
+  color:             string;
+  pairTotalPseukim:  number;
+}
+
+export function doublePairTip(cell: DoublePairCell, tlit: Record<string, string>): TipData {
+  const { pairNameHeb, pairNameEn, combinedAliyahNum, rows, color, pairTotalPseukim } = cell;
+  const readingRows   = [...rows, ...cell.coveringRows];
   const torahPct      = rows.reduce((s, r) => s + r.pct, 0).toFixed(2);
   const aliyahPseukim = rows.reduce((s, r) => s + r.pseukim, 0);
   const first = rows[0];

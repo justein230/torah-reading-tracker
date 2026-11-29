@@ -1,7 +1,7 @@
 import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah, Filters, ForecastConfig, ForecastResult, Stats, SeferStats, SeferMeta, YearEntry } from './types/index.js';
 import { daysBetween } from './utils/format.js';
 import { localDateStr } from './utils/dates.js';
-import { partiallyOverlaps, fullyContains, versesOverlap, spanOf, type VerseRange } from './utils/verseRange.js';
+import { partiallyOverlaps, fullyContains, versesOverlap, type VerseRange } from './utils/verseRange.js';
 
 function earliestDate(dates: string[]): string {
   return [...dates].sort((a, b) => a.localeCompare(b))[0] as string;
@@ -360,25 +360,12 @@ export function isAliyahFuturePartial(rows: MappedRow[]): boolean {
   return !isAliyahRead(rows) && rows.some(r => r.futurePartialOrig);
 }
 
-/** A double parsha's maftir: the second parsha's own maftir, mapped as combined aliyah 8. */
+/** A double parsha's maftir, combined aliyah 8: the second parsha's own maftir, always inside combined aliyah 7. */
 export const PAIR_MAFTIR = 8;
 
-/**
- * The rows whose double-parsha reading also reads combined aliyah `ca`, besides its own: combined
- * aliyah 7's rows for the maftir when 7 contains it (as the second parsha's maftir always is), so a
- * double read through aliyah 7 marks the maftir read too, like aliyah 7 does in the standard grid.
- */
+/** Rows whose double reading also reads combined aliyah `ca`: aliyah 7's, for the maftir it contains. */
 export function pairCoveringRows(pairRows: Record<number, MappedRow[]>, ca: number): MappedRow[] {
-  if (ca !== PAIR_MAFTIR) return [];
-  const seventh = pairRows[7] ?? [];
-  const sevenSpan  = spanOf(seventh);
-  const maftirSpan = spanOf(pairRows[PAIR_MAFTIR] ?? []);
-  return sevenSpan && maftirSpan && fullyContains(sevenSpan, maftirSpan) ? seventh : [];
-}
-
-/** True when combined aliyah `ca` was read as part of a double parsha, itself or through a covering aliyah. */
-export function isPairAliyahRead(pairRows: Record<number, MappedRow[]>, ca: number): boolean {
-  return isAliyahRead(pairRows[ca] ?? []) || isAliyahRead(pairCoveringRows(pairRows, ca));
+  return ca === PAIR_MAFTIR ? pairRows[7] ?? [] : [];
 }
 
 export function countReadAliyot(pairRows: Record<number, MappedRow[]>, combinedAliyot: number[]): number {

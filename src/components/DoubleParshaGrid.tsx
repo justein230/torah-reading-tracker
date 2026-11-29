@@ -7,6 +7,7 @@ import { SeferSection } from './shared/SeferSection.js';
 import { ParshaRow } from './shared/ParshaRow.js';
 import { aliyahCellStyle, aliyahState, fmtPct, groupBy } from '../utils/format.js';
 import { isAliyahRead, isAliyahPartial, isAliyahFuturePartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, PAIR_MAFTIR } from '../compute.js';
+import type { DoublePairCell } from '../utils/tooltipRows.js';
 import type { MappedRow, ParshaPair } from '../types/index.js';
 import './Grid.css';
 
@@ -16,20 +17,14 @@ const COUNTED_ALIYOT = [1, 2, 3, 4, 5, 6, 7];
 const COLUMNS        = [...COUNTED_ALIYOT, PAIR_MAFTIR];
 
 interface DoubleCellProps {
-  readonly rows: MappedRow[];
-  /** Rows whose double-parsha reading also reads this one (combined aliyah 7, for the maftir). */
-  readonly coveringRows: MappedRow[];
-  readonly color: string;
-  readonly pairNameHeb: string;
-  readonly pairNameEn: string;
-  readonly aliyahNum: number;
-  readonly pairTotalPseukim: number;
-  readonly showDoublePairTip: (e: React.MouseEvent | React.TouchEvent, heb: string, en: string, num: number, rows: MappedRow[], color: string, pairTotalPseukim: number, coveringRows: MappedRow[]) => void;
+  readonly cell: DoublePairCell;
+  readonly showDoublePairTip: (e: React.MouseEvent | React.TouchEvent, cell: DoublePairCell) => void;
   readonly handlers: CellHandlers;
 }
 
-function DoubleCell({ rows, coveringRows, color, pairNameHeb, pairNameEn, aliyahNum, pairTotalPseukim, showDoublePairTip, handlers }: DoubleCellProps) {
-  const readingRows  = [...rows, ...coveringRows];
+function DoubleCell({ cell, showDoublePairTip, handlers }: DoubleCellProps) {
+  const { rows, color } = cell;
+  const readingRows  = [...rows, ...cell.coveringRows];
   const isReadPast   = isAliyahRead(readingRows);
   const isReadFuture = !isReadPast && readingRows.some(r => r.readAsDouble && r.isReadFuture);
   const hasReread    = isReadPast && readingRows.some(r => r.readAsDouble && r.hasFuture);
@@ -40,7 +35,7 @@ function DoubleCell({ rows, coveringRows, color, pairNameHeb, pairNameEn, aliyah
   return (
     <TouchAwareCell
       bg={bg} border={border} dashed={dashed}
-      onShowTip={e => showDoublePairTip(e, pairNameHeb, pairNameEn, aliyahNum, rows, color, pairTotalPseukim, coveringRows)}
+      onShowTip={e => showDoublePairTip(e, cell)}
       handlers={handlers}
     >
       {hasReread && <span className="reread-dot" />}
@@ -125,13 +120,11 @@ export default function DoubleParshaGrid() {
                   {COLUMNS.map(ca => (
                     <DoubleCell
                       key={ca}
-                      rows={caMap[ca] ?? []}
-                      coveringRows={pairCoveringRows(caMap, ca)}
-                      color={color}
-                      pairNameHeb={pair.name}
-                      pairNameEn={pair.name_en}
-                      aliyahNum={ca}
-                      pairTotalPseukim={pairTotalPs}
+                      cell={{
+                        pairNameHeb: pair.name, pairNameEn: pair.name_en, combinedAliyahNum: ca,
+                        rows: caMap[ca] ?? [], coveringRows: pairCoveringRows(caMap, ca),
+                        color, pairTotalPseukim: pairTotalPs,
+                      }}
                       showDoublePairTip={showDoublePairTip}
                       handlers={handlers}
                     />

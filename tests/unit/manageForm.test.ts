@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { validateForm, saveReading, saveDoubleParsha, applyFieldChange, submitReading, selectAllStandardAliyot, selectAllDoubleParshaAliyot } from '../../src/utils/manage-utils.js';
+import { validateForm, saveReading, saveDoubleParsha, applyFieldChange, submitReading, selectAllStandardAliyot } from '../../src/utils/manage-utils.js';
 import type { ManageForm, MappedRow, ParshaPair } from '../../src/types/index.js';
 
 vi.mock('../../src/api.js', () => ({
@@ -238,28 +238,5 @@ describe('selectAllStandardAliyot', () => {
 
   it('returns every aliyah when the parsha has no Maftir row', () => {
     expect(selectAllStandardAliyot([...firstSix, row(7, 7, 1, 7, 20)])).toEqual(['1', '2', '3', '4', '5', '6', '7']);
-  });
-});
-
-describe('selectAllDoubleParshaAliyot', () => {
-  const options = ['1', '2', '3', '4', '5', '6', '7', '8'].map(value => ({ value, label: value }));
-  // Combined aliyah 7 is Vayakhel 7 (38:1–20) + Pekudei 1 (38:21–39:1); the maftir is Pekudei 8.
-  const pairRows = (maftirEnd: [number, number]) => [
-    { pairNameEn: PAIR.name_en, combinedAliyah: 7, chapterStart: 38, verseStart: 21, chapterEnd: 39, verseEnd: 1 },
-    { pairNameEn: PAIR.name_en, combinedAliyah: 7, chapterStart: 38, verseStart: 1,  chapterEnd: 38, verseEnd: 20 },
-    { pairNameEn: PAIR.name_en, combinedAliyah: 8, chapterStart: 38, verseStart: 18, chapterEnd: maftirEnd[0], verseEnd: maftirEnd[1] },
-  ] as MappedRow[];
-
-  it('leaves out Maftir when combined aliyah 7 fully covers it', () => {
-    expect(selectAllDoubleParshaAliyot(options, pairRows([38, 20]), PAIR)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
-  });
-
-  it('includes Maftir when it reads past the end of combined aliyah 7', () => {
-    expect(selectAllDoubleParshaAliyot(options, pairRows([39, 3]), PAIR)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
-  });
-
-  it('returns every option when the pair has no maftir', () => {
-    const noMaftir = pairRows([38, 20]).filter(r => r.combinedAliyah !== 8);
-    expect(selectAllDoubleParshaAliyot(options.slice(0, 7), noMaftir, PAIR)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
   });
 });

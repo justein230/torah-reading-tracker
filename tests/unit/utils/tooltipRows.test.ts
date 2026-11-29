@@ -122,7 +122,8 @@ describe('weekdayTip', () => {
 });
 
 describe('doublePairTip', () => {
-  const build = (rows: MappedRow[], pairTotal = 40) => doublePairTip('ניצבים-וילך', 'Nitzavim-Vayeilech', 7, rows, '#123456', pairTotal, TLIT);
+  const build = (rows: MappedRow[], pairTotalPseukim = 40, combinedAliyahNum = 7, coveringRows: MappedRow[] = []) => doublePairTip(
+    { pairNameHeb: 'ניצבים-וילך', pairNameEn: 'Nitzavim-Vayeilech', combinedAliyahNum, rows, coveringRows, color: '#123456', pairTotalPseukim }, TLIT);
 
   it('sums pseukim and Torah % over the rows and lists the regular aliyot', () => {
     const tip = build([row({ pseukim: 10, pct: 1 }), row({ aliyah: 4, pseukim: 15, pct: 0.5 })]);
@@ -155,7 +156,7 @@ describe('doublePairTip', () => {
   });
 
   it('names combined aliyah 8 Maftir', () => {
-    const tip = doublePairTip('ניצבים-וילך', 'Nitzavim-Vayeilech', 8, [row({ aliyah: 8 })], '#123456', 40, TLIT);
+    const tip = build([row({ aliyah: 8 })], 40, 8);
     expect(tip._aliyah).toBe('Maftir');
     expect(value(tip, 'Aliyah')).toBe('Maftir');
   });
@@ -163,7 +164,7 @@ describe('doublePairTip', () => {
   it('takes the Read / Upcoming date from covering rows, e.g. combined aliyah 7 for the maftir', () => {
     const maftir  = [row({ aliyah: 8, readAsDouble: false, isReadPast: false, orig: '' })];
     const read7   = [row({ aliyah: 7, readAsDouble: true, orig: '2024-03-16' })];
-    const tip = doublePairTip('ניצבים-וילך', 'Nitzavim-Vayeilech', 8, maftir, '#123456', 40, TLIT, read7);
+    const tip = build(maftir, 40, 8, read7);
     expect(value(tip, 'Read')).toBe(fmtDate('2024-03-16'));
     expect(keys(tip)).not.toContain('Partial read');
     // The covering rows' pseukim and aliyot are not this aliyah's.

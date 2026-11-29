@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect, useId } from 'react';
 import { useApp } from '../context/AppContext.js';
-import { standardTip, occasionTip, weekdayTip, doublePairTip } from '../utils/tooltipRows.js';
+import { standardTip, occasionTip, weekdayTip, doublePairTip, type DoublePairCell } from '../utils/tooltipRows.js';
 import { positionTooltip } from '../utils/tooltip.js';
 import { localDateStr } from '../utils/dates.js';
 import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, TipData } from '../types/index.js';
@@ -58,17 +58,8 @@ export function useAliyahTooltip() {
     show(e, standardTip(r, SEFER_MAP, TLIT));
   }, [show, SEFER_MAP, TLIT]);
 
-  const showDoublePairTip = useCallback((
-    e: React.MouseEvent | React.TouchEvent,
-    pairNameHeb: string,
-    pairNameEn: string,
-    combinedAliyahNum: number,
-    rows: MappedRow[],
-    color: string,
-    pairTotalPseukim: number,
-    coveringRows: MappedRow[] = [],
-  ) => {
-    show(e, doublePairTip(pairNameHeb, pairNameEn, combinedAliyahNum, rows, color, pairTotalPseukim, TLIT, coveringRows));
+  const showDoublePairTip = useCallback((e: React.MouseEvent | React.TouchEvent, cell: DoublePairCell) => {
+    show(e, doublePairTip(cell, TLIT));
   }, [show, TLIT]);
 
   const showWeekdayTip = useCallback((e: React.MouseEvent | React.TouchEvent, wa: MappedWeekdayAliyah, coveredBy?: { date: string; label: string }) => {

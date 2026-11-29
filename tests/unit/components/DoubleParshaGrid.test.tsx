@@ -20,8 +20,7 @@ const PAIR: ParshaPair = { id: 1, name: PAIR_NAME, name_en: PAIR_NAME_EN, parsha
 // parshaById maps id → Hebrew name; parshaToSefer is derived from allRows in the component
 const PARSHA_BY_ID: Record<number, string> = { 10: PARSHA_1, 11: PARSHA_2 };
 
-// A pair's combined aliyot 1–7 plus its maftir (8). makeRow's default verses are all 1:1–1:10, so
-// combined aliyah 7 contains the maftir, as it always does in real data.
+// A pair's combined aliyot 1–7 plus its maftir (8).
 const PAIR_ALIYOT = [1, 2, 3, 4, 5, 6, 7, 8];
 
 function makeDoubleRow(aliyah: number, combinedAliyah: number, overrides: Partial<ReturnType<typeof makeRow>> = {}) {
@@ -92,16 +91,13 @@ describe('DoubleParshaGrid — basic rendering', () => {
 // ── maftir column ─────────────────────────────────────────────────────────────
 
 describe('DoubleParshaGrid — maftir column', () => {
-  // Combined aliyah 7 spans 40:28–40:38; the maftir is 40:34–38, inside it.
-  const verses7      = { chapterStart: 40, verseStart: 28, chapterEnd: 40, verseEnd: 38 };
-  const maftirVerses = { chapterStart: 40, verseStart: 34, chapterEnd: 40, verseEnd: 38 };
-  const readDouble   = { readAsDouble: true, isRead: true, isReadPast: true, orig: '2024-03-16' };
+  const readDouble = { readAsDouble: true, isRead: true, isReadPast: true, orig: '2024-03-16' };
 
   function render(seventh: Partial<ReturnType<typeof makeRow>>, maftir: Partial<ReturnType<typeof makeRow>>) {
     const rows = [
       ...[1, 2, 3, 4, 5, 6].map(ca => makeDoubleRow(ca, ca)),
-      makeDoubleRow(7, 7, { parsha: PARSHA_2, ...verses7, ...seventh }),
-      makeDoubleRow(8, 8, { parsha: PARSHA_2, ...maftirVerses, pseukim: 5, ...maftir }),
+      makeDoubleRow(7, 7, { parsha: PARSHA_2, ...seventh }),
+      makeDoubleRow(8, 8, { parsha: PARSHA_2, pseukim: 5, ...maftir }),
     ];
     (useApp as Mock).mockReturnValue(makeCtx({ pairs: [PAIR], parshaById: PARSHA_BY_ID, allRows: rows }));
     const { container } = renderWithProviders(<DoubleParshaGrid />);
@@ -116,11 +112,6 @@ describe('DoubleParshaGrid — maftir column', () => {
   it('is read when combined aliyah 7, which contains it, was read as part of the double', () => {
     const { maftirCell } = render(readDouble, {});
     expect(maftirCell.style.background).toBe(SEFER_COLOR_RGB);
-  });
-
-  it('is not covered by aliyah 7 when 7 does not contain it', () => {
-    const { maftirCell } = render({ ...readDouble, chapterEnd: 40, verseEnd: 33 }, {});
-    expect(maftirCell.style.background).toBe('var(--cell-unread)');
   });
 
   it('is dashed when aliyah 7 is scheduled as part of the double', () => {

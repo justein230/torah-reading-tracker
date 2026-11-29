@@ -1,7 +1,6 @@
 import { postReading, putReading, deleteReading, postSpecialReading, deleteSpecialReading } from '../api.js';
 import { toDateStr } from './format.js';
-import { fullyContains, spanOf } from './verseRange.js';
-import { doubleParshaComponents, type AliyahOption } from './aliyahOptions.js';
+import { fullyContains } from './verseRange.js';
 import type { ManageForm, MappedRow, ParshaPair } from '../types/index.js';
 
 /** "Select all" for a standard parsha: every aliyah, except Maftir (8) when aliyah 7 already covers it. */
@@ -10,17 +9,6 @@ export function selectAllStandardAliyot(rows: MappedRow[]): string[] {
   return rows
     .filter(r => !(Number(r.aliyah) === 8 && seventh && fullyContains(seventh, r)))
     .map(r => String(Number(r.aliyah)));
-}
-
-/**
- * "Select all" for a double parsha: every combined aliyah, except Maftir (8) when combined aliyah 7
- * already covers it, as the second parsha's maftir always is.
- */
-export function selectAllDoubleParshaAliyot(options: AliyahOption[], allRows: MappedRow[], pair: ParshaPair): string[] {
-  const seventh = spanOf(doubleParshaComponents(allRows, pair, 7));
-  const maftir  = spanOf(doubleParshaComponents(allRows, pair, 8));
-  const maftirCovered = !!seventh && !!maftir && fullyContains(seventh, maftir);
-  return options.map(o => o.value).filter(v => !(v === '8' && maftirCovered));
 }
 
 export function applyFieldChange(

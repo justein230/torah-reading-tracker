@@ -3,7 +3,7 @@ import { Button, Stack, Text } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { useApp } from '../context/AppContext.js';
 import { fetchReadings, deleteReading, deleteSpecialReading, deleteWeekdayReading, postWeekdayReading, putWeekdayReading, postHosafah, deleteHosafah, putHosafah, putSession, deleteSession } from '../api.js';
-import { validateForm, submitReading, applyFieldChange, selectAllStandardAliyot, selectAllDoubleParshaAliyot } from '../utils/manage-utils.js';
+import { validateForm, submitReading, applyFieldChange, selectAllStandardAliyot } from '../utils/manage-utils.js';
 import { fmtAliyah, fmtLongDate, toDateStr } from '../utils/format.js';
 import { buildGroupedOptions } from '../utils/form-options.js';
 import { standardAliyahOptions, doubleParshaOptions, type AliyahOption } from '../utils/aliyahOptions.js';
@@ -106,7 +106,8 @@ function buildFormOptions(
   let selectAllValues: string[] = [];
   if (form.readingType === 'double_parsha' && activePair) {
     aliyahOptions   = doubleParshaOptions(allRows, activePair);
-    selectAllValues = selectAllDoubleParshaAliyot(aliyahOptions, allRows, activePair);
+    // Skip the maftir: combined aliyah 7 always covers it.
+    selectAllValues = aliyahOptions.map(o => o.value).filter(v => v !== '8');
   } else if (form.parsha) {
     aliyahOptions   = standardAliyahOptions(allRows, form.parsha);
     const parshaRows = allRows.filter(r => r.parsha === form.parsha).sort((a, b) => Number(a.aliyah) - Number(b.aliyah));

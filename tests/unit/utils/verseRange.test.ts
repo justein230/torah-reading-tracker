@@ -1,18 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { versesOverlap, spanOf } from '../../../src/utils/verseRange.js';
-
-describe('spanOf', () => {
-  const r = (chapterStart: number, verseStart: number, chapterEnd: number, verseEnd: number) => ({ chapterStart, verseStart, chapterEnd, verseEnd });
-
-  it('runs from the earliest start to the latest end, whatever the order', () => {
-    expect(spanOf([r(38, 21, 39, 1), r(38, 1, 38, 20)])).toEqual(r(38, 1, 39, 1));
-  });
-
-  it('is the range itself for one range, and undefined for none', () => {
-    expect(spanOf([r(40, 34, 40, 38)])).toEqual(r(40, 34, 40, 38));
-    expect(spanOf([])).toBeUndefined();
-  });
-});
+import { versesOverlap } from '../../../src/utils/verseRange.js';
 
 // Helper: call versesOverlap with flat [chStart, vStart, chEnd, vEnd] pairs.
 const ov = (a: [number,number,number,number], b: [number,number,number,number]) =>

@@ -108,7 +108,10 @@ describe('useAliyahTooltip — show* store the tip', () => {
     expect(result.current.tip?._tlit).toBe('Purim');
     act(() => result.current.showWeekdayTip(mouseEvent(), baseWeekday));
     expect(result.current.tip?._aliyah).toBe('Weekday 1');
-    act(() => result.current.showDoublePairTip(mouseEvent(), 'ניצבים-וילך', 'Nitzavim-Vayeilech', 7, [baseRow], '#4a7c59', 40));
+    act(() => result.current.showDoublePairTip(mouseEvent(), {
+      pairNameHeb: 'ניצבים-וילך', pairNameEn: 'Nitzavim-Vayeilech', combinedAliyahNum: 7,
+      rows: [baseRow], coveringRows: [], color: '#4a7c59', pairTotalPseukim: 40,
+    }));
     expect(result.current.tip?._tlit).toBe('Nitzavim-Vayeilech');
   });
 

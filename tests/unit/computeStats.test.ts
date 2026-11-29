@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { computeStats, estimateCompletion, countPseukim, computeRing, effectivePseukimOf, committedPseukimOf, remainingPseukim, datedSpecialReads, isAliyahRead, isAliyahPartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, isPairAliyahRead, PAIR_MAFTIR } from '../../src/compute.js';
+import { computeStats, estimateCompletion, countPseukim, computeRing, effectivePseukimOf, committedPseukimOf, remainingPseukim, datedSpecialReads, isAliyahRead, isAliyahPartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, PAIR_MAFTIR } from '../../src/compute.js';
 import { makeWA, makeHosafah } from '../helpers/fixtures.js';
 import type { MappedRow, MappedOccasionAliyah, MappedHosafah, Filters } from '../../src/types/index.js';
 
@@ -915,45 +915,12 @@ describe('countReadAliyot / computePairTotalPseukim / computePairReadPseukim', (
   });
 });
 
-describe('pairCoveringRows / isPairAliyahRead — double-parsha maftir', () => {
-  // Combined aliyah 7 is Vayakhel 7 (38:1–20) + Pekudei 1 (38:21–39:1); the maftir 38:18–20 lies inside it.
-  const seventh = (over: Partial<ReturnType<typeof makeRow>> = {}) => [
-    makeRow({ combinedAliyah: 7, chapterStart: 38, verseStart: 1,  chapterEnd: 38, verseEnd: 20, ...over }),
-    makeRow({ combinedAliyah: 7, chapterStart: 38, verseStart: 21, chapterEnd: 39, verseEnd: 1,  ...over }),
-  ];
-  const maftir = (over: Partial<ReturnType<typeof makeRow>> = {}) =>
-    [makeRow({ combinedAliyah: PAIR_MAFTIR, chapterStart: 38, verseStart: 18, chapterEnd: 38, verseEnd: 20, ...over })];
-  const readDouble = { readAsDouble: true, isReadPast: true };
-
-  it('is read when the maftir itself was read as part of the double', () => {
-    expect(isPairAliyahRead({ 7: seventh(), [PAIR_MAFTIR]: maftir(readDouble) }, PAIR_MAFTIR)).toBe(true);
-  });
-
-  it('is read when combined aliyah 7, which contains it, was read as part of the double', () => {
-    const pairRows = { 7: seventh(readDouble), [PAIR_MAFTIR]: maftir() };
-    expect(pairCoveringRows(pairRows, PAIR_MAFTIR)).toEqual(pairRows[7]);
-    expect(isPairAliyahRead(pairRows, PAIR_MAFTIR)).toBe(true);
-  });
-
-  it('follows combined aliyah 7\'s own read state when 7 covers it', () => {
-    const partOf7 = [makeRow({ ...seventh()[0], ...readDouble }), seventh()[1]!];
-    const pairRows = { 7: partOf7, [PAIR_MAFTIR]: maftir() };
-    expect(isPairAliyahRead(pairRows, PAIR_MAFTIR)).toBe(isPairAliyahRead(pairRows, 7));
-  });
-
-  it('is not covered when combined aliyah 7 does not contain it', () => {
-    const pairRows = { 7: seventh(readDouble), [PAIR_MAFTIR]: maftir({ chapterEnd: 39, verseEnd: 3 }) };
-    expect(pairCoveringRows(pairRows, PAIR_MAFTIR)).toEqual([]);
-    expect(isPairAliyahRead(pairRows, PAIR_MAFTIR)).toBe(false);
-  });
-
-  it('is not read when nothing was read, or 7 was only read on its own (not as a double)', () => {
-    expect(isPairAliyahRead({ 7: seventh(), [PAIR_MAFTIR]: maftir() }, PAIR_MAFTIR)).toBe(false);
-    expect(isPairAliyahRead({ 7: seventh({ isReadPast: true }), [PAIR_MAFTIR]: maftir() }, PAIR_MAFTIR)).toBe(false);
-  });
-
-  it('only the maftir has covering rows', () => {
-    expect(pairCoveringRows({ 6: seventh(readDouble), 7: seventh(readDouble) }, 7)).toEqual([]);
+describe('pairCoveringRows', () => {
+  it('gives the maftir combined aliyah 7\'s rows, and every other aliyah none', () => {
+    const pairRows = { 6: [makeRow({ combinedAliyah: 6 })], 7: [makeRow({ combinedAliyah: 7 })], [PAIR_MAFTIR]: [makeRow({ combinedAliyah: PAIR_MAFTIR })] };
+    expect(pairCoveringRows(pairRows, PAIR_MAFTIR)).toBe(pairRows[7]);
+    expect(pairCoveringRows(pairRows, 7)).toEqual([]);
+    expect(pairCoveringRows({}, PAIR_MAFTIR)).toEqual([]);
   });
 });
 
