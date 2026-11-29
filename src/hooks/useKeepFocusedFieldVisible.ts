@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { revealDelta, visibleBottomEdge, visibleTopEdge } from '../utils/keyboardScroll.js';
+import { revealDelta, viewportTopInClient, visibleBottomEdge, visibleTopEdge } from '../utils/keyboardScroll.js';
 
 const NON_TEXT_INPUT_TYPES = new Set([
   'button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit',
@@ -31,6 +31,16 @@ function shellBarRect(field: Element, selector: string): DOMRect | null {
   return rect && rect.height > 0 ? rect : null;
 }
 
+/** Height (px) of the screen's top safe area (status bar / camera cutout); 0 where there is none. */
+function safeAreaTop(): number {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px)';
+  document.body.appendChild(probe);
+  const inset = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+  probe.remove();
+  return inset;
+}
+
 /**
  * Scrolls the focused text field, if any, out from under the fixed header, the on-screen keyboard
  * and the bottom nav. The field's whole wrapper is revealed, so its label stays in view too.
@@ -42,11 +52,11 @@ function revealFocusedField() {
   if (!scroller) return;
 
   const vv             = window.visualViewport;
-  const viewportTop    = vv?.offsetTop ?? 0;
+  const viewportTop    = viewportTopInClient(vv?.offsetTop ?? 0, window.scrollY);
   const viewportHeight = vv?.height ?? window.innerHeight;
   const headerBottom   = shellBarRect(field, '.mantine-AppShell-header')?.bottom ?? null;
   const footerTop      = shellBarRect(field, '.mantine-AppShell-footer')?.top    ?? null;
-  const visibleTop     = visibleTopEdge(viewportTop, scroller.getBoundingClientRect().top, headerBottom);
+  const visibleTop     = visibleTopEdge(viewportTop, scroller.getBoundingClientRect().top, headerBottom, safeAreaTop());
   const visibleBottom  = visibleBottomEdge(viewportTop, viewportHeight, footerTop);
 
   const target = field.closest('.mantine-InputWrapper-root') ?? field;

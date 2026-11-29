@@ -22,13 +22,30 @@ export function revealDelta(
 }
 
 /**
- * Top of the area the user can actually see: the lowest of the scroll container's top, the visual
- * viewport's top (which moves down when the browser pans the page for the keyboard) and the bottom of
- * the fixed header, which overlays the top of the scrolling page. A header panned out of the visual
- * viewport lies above its top and so doesn't count.
+ * Top of the visual viewport in the same coordinates as `getBoundingClientRect()`. The page body is
+ * pinned (position: fixed), so all content moves with the layout viewport. Android pans the visual
+ * viewport over it for the keyboard (`offsetTop` grows, `scrollY` stays 0). iOS WKWebView instead
+ * scrolls the document by the same amount it reports as `offsetTop`, and moves the pinned content
+ * with it, so the rects are already relative to what is on screen and the difference is 0.
  */
-export function visibleTopEdge(viewportTop: number, scrollerTop: number, headerBottom: number | null): number {
-  return Math.max(viewportTop, scrollerTop, headerBottom ?? -Infinity);
+export function viewportTopInClient(offsetTop: number, scrollY: number): number {
+  return offsetTop - scrollY;
+}
+
+/**
+ * Top of the area the user can actually see: the lowest of the scroll container's top, the visual
+ * viewport's top (which moves down when the browser pans the page for the keyboard) plus the screen's
+ * top safe area (the status bar or camera cutout, which covers the page once the header is panned
+ * away), and the bottom of the fixed header, which overlays the top of the scrolling page. A header
+ * panned out of the visual viewport lies above its top and so doesn't count.
+ */
+export function visibleTopEdge(
+  viewportTop: number,
+  scrollerTop: number,
+  headerBottom: number | null,
+  safeAreaTop = 0,
+): number {
+  return Math.max(viewportTop + safeAreaTop, scrollerTop, headerBottom ?? -Infinity);
 }
 
 /**

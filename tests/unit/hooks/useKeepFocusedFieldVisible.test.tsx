@@ -97,6 +97,18 @@ describe('useKeepFocusedFieldVisible', () => {
     expect(scrollBy).toHaveBeenCalledWith({ top: 28 });
   });
 
+  it('leaves a visible field alone when iOS reports its own document scroll as the pan', () => {
+    // iOS WKWebView scrolls the document by the pan it reports, and the pinned page moves with it, so
+    // rects are already on-screen coordinates. Treating offsetTop as a pan would push the field away.
+    const vv = mockVisualViewport();
+    vv.offsetTop = 323;
+    vi.stubGlobal('scrollY', 323);
+    const { input, scrollBy } = buildPage(185);
+    render(<Probe />);
+    input.focus();
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
   it('scrolls a field hidden behind the fixed header down into view', () => {
     mockVisualViewport();
     const { input, scrollBy } = buildPage(50);

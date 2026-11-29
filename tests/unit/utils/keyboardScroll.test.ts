@@ -1,4 +1,4 @@
-import { revealDelta, visibleBottomEdge, visibleTopEdge } from '../../../src/utils/keyboardScroll.js';
+import { revealDelta, viewportTopInClient, visibleBottomEdge, visibleTopEdge } from '../../../src/utils/keyboardScroll.js';
 
 describe('visibleTopEdge', () => {
   it('is the scroll container top when there is no header', () => {
@@ -11,6 +11,24 @@ describe('visibleTopEdge', () => {
 
   it('follows the visual viewport when the browser pans the header out of view', () => {
     expect(visibleTopEdge(300, 0, 106)).toBe(300);
+  });
+
+  it('keeps clear of the status bar once the header is panned away', () => {
+    expect(visibleTopEdge(0, -267, -267, 59)).toBe(59);
+  });
+
+  it('lets a header that sits below the status bar win over the safe area', () => {
+    expect(visibleTopEdge(0, 0, 129, 59)).toBe(129);
+  });
+});
+
+describe('viewportTopInClient', () => {
+  it('is the pan offset when the document itself does not scroll (Android)', () => {
+    expect(viewportTopInClient(300, 0)).toBe(300);
+  });
+
+  it('is 0 when iOS scrolls the document by the same amount it reports as the pan', () => {
+    expect(viewportTopInClient(323, 323)).toBe(0);
   });
 });
 
