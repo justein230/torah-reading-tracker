@@ -5,7 +5,8 @@ RUN npm ci
 COPY . .
 RUN npm run build
 RUN npx tsc -p tsconfig.server.json
-RUN npm ci --omit=dev --ignore-scripts && npm rebuild better-sqlite3
+# better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
+RUN npm ci --omit=dev --ignore-scripts
 
 FROM node:lts-slim
 WORKDIR /app

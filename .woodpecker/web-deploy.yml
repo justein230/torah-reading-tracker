@@ -8,8 +8,7 @@ steps:
   - name: test
     image: node:lts-slim
     commands:
-      - npm ci --ignore-scripts
-      - npm rebuild better-sqlite3
+      - npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - npm run typecheck
       - npm test
 
