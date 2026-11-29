@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react';
 import { vi } from 'vitest';
-import { isTextField, useKeepFocusedFieldVisible } from '../../../src/hooks/useKeepFocusedFieldVisible.js';
+import { isTextField, SETTLE_MS, useKeepFocusedFieldVisible } from '../../../src/hooks/useKeepFocusedFieldVisible.js';
 
 function Probe() {
   useKeepFocusedFieldVisible();
@@ -149,6 +149,49 @@ describe('useKeepFocusedFieldVisible', () => {
     input.focus();
     expect(modalScrollBy).not.toHaveBeenCalled();
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  describe('iOS panning the page after the keyboard opens', () => {
+    afterEach(() => vi.useRealTimers());
+
+    /**
+     * iOS slides the 800px page up by 500 so its bottom meets the keyboard: the visible band is now
+     * 500–800 in page coordinates, with the bottom nav (740–800) on show and the field lined up with
+     * the keyboard's top edge, behind the nav.
+     */
+    function panToBottom(vv: { offsetTop: number }, input: HTMLElement) {
+      vv.offsetTop = 500;
+      input.getBoundingClientRect = () => rect(750, 786);
+      (vv as unknown as EventTarget).dispatchEvent(new Event('scroll'));
+    }
+
+    it('moves the field out from behind the bottom nav after a pan right after the keyboard opens', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const vv = mockVisualViewport();
+      const { input, scrollBy } = buildPage(150);
+      render(<Probe />);
+      input.focus();
+      vv.dispatchEvent(new Event('resize'));
+      expect(scrollBy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(SETTLE_MS - 100);
+      panToBottom(vv, input);
+      // field bottom 786 + 12 margin − nav top 740
+      expect(scrollBy).toHaveBeenCalledWith({ top: 58 });
+    });
+
+    it('leaves later pans alone, since those are the user scrolling', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const vv = mockVisualViewport();
+      const { input, scrollBy } = buildPage(150);
+      render(<Probe />);
+      input.focus();
+      vv.dispatchEvent(new Event('resize'));
+
+      vi.advanceTimersByTime(SETTLE_MS + 100);
+      panToBottom(vv, input);
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
   });
 
   it('does not scroll a field that is already visible', () => {

@@ -55,28 +55,47 @@ function revealFocusedField() {
 }
 
 /**
+ * How long (ms) after a field is focused or the keyboard opens the browser may still be panning the
+ * page to show the field. iOS pans after the keyboard's resize event, lining the field up with the
+ * keyboard's top edge, behind the bottom nav, so pans in this window are corrected too.
+ */
+export const SETTLE_MS = 1000;
+
+/**
  * Keeps the focused text field visible above the on-screen keyboard. The page body is pinned in place
  * (see global.css) and the keyboard only shrinks the visual viewport, so the browser's own
- * scroll-into-view thinks a field behind the keyboard is already on screen. This re-reveals the
- * field when the keyboard opens or resizes, when focus moves to another field, and on every
- * keystroke (so typing brings back a field the user scrolled away from). Mount once, at the app root.
+ * scroll-into-view thinks a field behind the keyboard is already on screen, and doesn't know about the
+ * fixed header and bottom nav. This re-reveals the field when the keyboard opens or resizes, when the
+ * browser pans the page to the field just after that, when focus moves to another field, and on every
+ * keystroke (so typing brings back a field the user scrolled away from). Pans outside the settling
+ * window are the user's own and are left alone. Mount once, at the app root.
  */
 export function useKeepFocusedFieldVisible() {
   useEffect(() => {
     let frame = 0;
+    let settleUntil = 0;
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(revealFocusedField);
     };
+    const startSettling = () => {
+      settleUntil = Date.now() + SETTLE_MS;
+      schedule();
+    };
+    const onViewportPan = () => {
+      if (Date.now() < settleUntil) schedule();
+    };
 
     const vv = window.visualViewport;
-    vv?.addEventListener('resize', schedule);
-    document.addEventListener('focusin', schedule);
+    vv?.addEventListener('resize', startSettling);
+    vv?.addEventListener('scroll', onViewportPan);
+    document.addEventListener('focusin', startSettling);
     document.addEventListener('input', schedule);
     return () => {
       cancelAnimationFrame(frame);
-      vv?.removeEventListener('resize', schedule);
-      document.removeEventListener('focusin', schedule);
+      vv?.removeEventListener('resize', startSettling);
+      vv?.removeEventListener('scroll', onViewportPan);
+      document.removeEventListener('focusin', startSettling);
       document.removeEventListener('input', schedule);
     };
   }, []);
