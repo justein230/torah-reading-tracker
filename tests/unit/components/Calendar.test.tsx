@@ -56,6 +56,13 @@ describe('Calendar — initial view', () => {
 // ── month navigation (grid view) ──────────────────────────────────────────────
 
 describe('Calendar — month navigation', () => {
+  // Pin "today" to mid-year so a one-month step never crosses a year boundary,
+  // whatever month the suite runs in. Only Date is faked; React/Mantine timers stay real.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(CURRENT_YEAR, 5, 15));
+  });
+
   /** Steps `n` months forward (positive) or back (negative) from the opening month. */
   function step(n: number) {
     const { prev, next } = nav();
