@@ -1,0 +1,55 @@
+name: ci
+
+# The only workflow triggered by a push. Tests run once here; the build workflows
+# (docker.yml, electron.yml) are reusable and only start after `test` passes:
+#   - every branch push:      test
+#   - version tag (v*):       test → docker image to GHCR + Electron builds to a GitHub Release
+#   - manual dispatch:        test → Electron builds as workflow artifacts (no release)
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  # NOTE: no `pull_request` trigger — fork-PR workflows are disallowed for now
+  # (Option A: contributions are merged via Gitea). To CI contributor PRs later
+  # (Option B), add `pull_request:` here — use `pull_request`, never
+  # pull_request_target, so fork PRs stay on a read-only token with no secrets.
+  workflow_dispatch:      # replaces Woodpecker "event: manual"
+
+# Least privilege by default: every job gets a read-only token unless it explicitly
+# opts into more (only the docker and electron calls do).
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      # No native build step: better-sqlite3 13+ ships N-API prebuilt binaries inside
+      # the package, so it loads straight after an --ignore-scripts install.
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+
+  docker:
+    needs: test
+    # Only version tags build an image. Excluding pull_request explicitly is
+    # defense in depth for if a `pull_request` trigger is added later.
+    if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/docker.yml
+    permissions:
+      contents: read
+      packages: write     # push to GHCR
+
+  electron:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/electron.yml
+    permissions:
+      contents: write     # electron-builder creates the GitHub Release and uploads assets

@@ -1,28 +1,20 @@
-name: platform-builds
+name: electron
 
 # Ported from .woodpecker/platform-builds.yml
-# Builds the Electron desktop artifacts on version tags (v*) or manual dispatch,
-# and publishes them straight to a GitHub Release when triggered by a tag.
+# Reusable: called by ci.yml on version tags (v*) or manual dispatch, after its
+# tests pass. Builds the Electron desktop artifacts and, for a tag, publishes them
+# straight to a GitHub Release. The caller grants contents: write for that.
 #
 # electron-builder.yml sets publish.publishAutoUpdate: false, so the built-in
 # GitHub publish below uploads only the installer artifacts — not the
 # electron-updater metadata (latest*.yml, .blockmap files) we don't use.
 on:
-  push:
-    tags:
-      - "v*"               # replaces evaluate: CI_COMMIT_TAG matches "^v"
-  workflow_dispatch:       # replaces Woodpecker "event: manual"
+  workflow_call:
 
 permissions:
   contents: write   # electron-builder needs this to create/upload GitHub Release assets
 
 jobs:
-  # Typecheck + unit/integration tests; every build job below waits for this to pass.
-  test:
-    uses: ./.github/workflows/test.yml
-    permissions:
-      contents: read
-
   verify-main:
     # Dev/QA prerelease tags (v*-dev.N, v*-qa.N) can be cut from any branch
     # for testing. A "proper" release tag (vX.Y.Z, no prerelease suffix)
@@ -43,8 +35,8 @@ jobs:
           }
 
   electron-windows:
-    needs: [test, verify-main]
-    if: always() && needs.test.result == 'success' && (needs.verify-main.result == 'success' || needs.verify-main.result == 'skipped')
+    needs: [verify-main]
+    if: always() && (needs.verify-main.result == 'success' || needs.verify-main.result == 'skipped')
     # GitHub's Windows runner builds natively — no wine container needed
     # (the Woodpecker job used electronuserland/builder:wine on Linux).
     runs-on: windows-latest
@@ -69,8 +61,8 @@ jobs:
           if-no-files-found: warn
 
   electron-mac:
-    needs: [test, verify-main]
-    if: always() && needs.test.result == 'success' && (needs.verify-main.result == 'success' || needs.verify-main.result == 'skipped')
+    needs: [verify-main]
+    if: always() && (needs.verify-main.result == 'success' || needs.verify-main.result == 'skipped')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -93,8 +85,8 @@ jobs:
           if-no-files-found: warn
 
   electron-linux:
-    needs: [test, verify-main]
-    if: always() && needs.test.result == 'success' && (needs.verify-main.result == 'success' || needs.verify-main.result == 'skipped')
+    needs: [verify-main]
+    if: always() && (needs.verify-main.result == 'success' || needs.verify-main.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

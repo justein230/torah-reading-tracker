@@ -1,22 +1,12 @@
-name: web-deploy
+name: docker
 
 # Ported from .woodpecker/web-deploy.yml
-# Runs tests on every push. The Docker image is built + pushed to GHCR only for
-# version tags: vX.Y.Z (also tagged :latest), vX.Y.Z-qa.N (:qa) and vX.Y.Z-dev.N (:dev).
+# Reusable: called by ci.yml for version tags, after its tests pass. Builds the
+# Docker image and pushes it to GHCR: vX.Y.Z (also tagged :latest), vX.Y.Z-qa.N (:qa)
+# and vX.Y.Z-dev.N (:dev). The caller grants packages: write.
 on:
-  push:
-    branches:
-      - "**"
-    tags:
-      - "v*"
-  # NOTE: no `pull_request` trigger — fork-PR workflows are disallowed for now
-  # (Option A: contributions are merged via Gitea). To CI contributor PRs later
-  # (Option B), add `pull_request:` here — use `pull_request`, never
-  # pull_request_target, so fork PRs stay on a read-only token with no secrets.
-  workflow_dispatch:      # replaces Woodpecker "event: manual"
+  workflow_call:
 
-# Least privilege by default: every job gets a read-only token unless it explicitly
-# opts into more (only docker-build-push does, and only for a version tag).
 permissions:
   contents: read
 
@@ -24,18 +14,11 @@ env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
-  test:
-    uses: ./.github/workflows/test.yml
-
   # The image is built for amd64 and arm64 on native runners (no QEMU emulation):
   # docker-verify-tag gates the release, docker-build pushes one untagged image per
   # platform by digest, and docker-merge joins them into one multi-arch manifest
   # carrying the version tags.
   docker-verify-tag:
-    needs: test
-    # Only version tags build an image. Excluding pull_request explicitly is
-    # defense in depth for if a `pull_request` trigger is added later.
-    if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -50,7 +33,7 @@ jobs:
           }
 
       # Dev/QA prerelease tags can be cut from any branch for testing. A stable
-      # vX.Y.Z tag must point at a commit that's on main (same rule as platform-builds.yml).
+      # vX.Y.Z tag must point at a commit that's on main (same rule as electron.yml).
       - name: Verify stable tag is on main
         if: ${{ !contains(github.ref_name, '-') }}
         run: |
