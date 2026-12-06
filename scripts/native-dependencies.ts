@@ -6,10 +6,11 @@ const GRADLE_DEPENDENCY = /^[ \t]*(?:implementation|api|runtimeOnly)[ \t]*(?:\([
 // `.package(url: "...", ...)` or `.package(name: "...", path: "...")`; the version requirement is not needed.
 const SWIFT_PACKAGE_DEPENDENCY = /\.package\(\s*(?:name:\s*"([^"]*)"\s*,\s*)?(?:url|path):\s*"([^"]+)"/g;
 /**
- * Capacitor itself, in both forms a plugin's Package.swift can name it: the prebuilt `capacitor-swift-pm`
- * package plugins ship with, and the `capacitor-ios` source package `cap sync` rewrites that to.
+ * Capacitor itself, in the forms a plugin's Package.swift can name it: the prebuilt `capacitor-swift-pm`
+ * package (Capacitor 8 plugins), the `capacitor` source repository (Capacitor 9 plugins), and the
+ * `capacitor-ios` source package `cap sync` rewrites either to.
  */
-const CAPACITOR_SWIFT_PACKAGES = new Set(['capacitor-swift-pm', 'capacitor-ios']);
+const CAPACITOR_SWIFT_PACKAGES = new Set(['capacitor-swift-pm', 'capacitor', 'capacitor-ios']);
 
 /**
  * "group:artifact:version" for fixed versions, "group:artifact" when the version is a gradle variable

@@ -46,9 +46,10 @@ describe('parseSwiftPackageDependencies', () => {
     expect(parseSwiftPackageDependencies(packageSwift)).toEqual(['sqlcipher.swift', 'zipfoundation', 'ion-ios-filesystem']);
   });
 
-  it('excludes Capacitor as published (capacitor-swift-pm) and as cap sync rewrites it (capacitor-ios)', () => {
+  it('excludes Capacitor as published (capacitor-swift-pm, capacitor) and as cap sync rewrites it (capacitor-ios)', () => {
     const packageSwift = `
       .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "8.0.0"),
+      .package(url: "https://github.com/ionic-team/capacitor.git", from: "9.0.0"),
       .package(name: "capacitor-ios", path: "../../@capacitor/ios"),
       .package(name: "capacitor-ios", path: "../ios"),
       .package(url: "https://github.com/weichsel/ZIPFoundation.git", from: "0.9.0")`;
