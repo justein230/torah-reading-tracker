@@ -169,7 +169,7 @@ npm start            # serves dist/ via Express on :3000
 ## Electron (Desktop)
 
 ```bash
-npm run electron        # build + launch
+npm run electron        # build + launch (skips collecting third-party licenses)
 npm run electron:dev    # dev mode with hot reload
 npm run electron:build  # package as distributable (current platform)
 ```
