@@ -8,4 +8,4 @@ Torah reading dates, holiday dates, and aliyah verse ranges are adapted from [He
 
 Third-party licenses are available in the app under **About → Licenses**. The [Android and iOS library licenses](https://github.com/justein230/torah-reading-tracker/tree/main/licenses/native) are also in the repository.
 
-*Google Play and the Google Play logo are trademarks of Google LLC.*
+*Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.*

@@ -9,13 +9,17 @@ Torah Reading Tracker records the aliyot you read and shows your progress throug
 
 <div className="install-options">
 
-<div className="install-option google-play-badge">
+<div className="install-option store-badges">
 
 **Mobile**
 
 [![Get it on Google Play](../../assets/GetItOnGooglePlay_Badge_Web_color_English.svg)](https://play.google.com/store/apps/details?id=com.justein.torahtracker)
 
 Requires Android 8.0 or later.
+
+[![Download on the App Store](../../assets/Download_on_the_App_Store_Badge_US-UK_RGB_blk_092917.svg)](https://apps.apple.com/us/app/torah-reading-tracker/id6837428120)
+
+Requires iOS 16 or later.
 
 </div>
 
