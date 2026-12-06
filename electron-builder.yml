@@ -1,5 +1,7 @@
 appId: com.justein.torah-tracker
 productName: Torah Reading Tracker
+# better-sqlite3 ships N-API prebuilds for every platform, so never compile native modules.
+npmRebuild: false
 directories:
   output: dist-electron
 files:

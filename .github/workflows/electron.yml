@@ -48,7 +48,6 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - run: node scripts/build-electron.mjs
-      - run: npx electron-rebuild
       - name: Package and publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -72,7 +71,6 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - run: node scripts/build-electron.mjs
-      - run: npx electron-rebuild
       - name: Package and publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -98,7 +96,6 @@ jobs:
       - name: Install rpmbuild (needed for the rpm target)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
       - run: node scripts/build-electron.mjs
-      - run: npx electron-rebuild
       - name: Package and publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

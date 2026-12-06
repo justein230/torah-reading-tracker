@@ -31,7 +31,7 @@ build_win() {
     -v "$(pwd):/project:z" \
     -w /project \
     electronuserland/builder:wine \
-    npx electron-builder --win --config.npmRebuild=false
+    npx electron-builder --win
   echo "==> Windows build complete."
 }
 
@@ -39,7 +39,7 @@ build_mac() {
   echo "==> Building for macOS..."
   use_shipped_prebuilds
   node scripts/build-electron.mjs
-  npx electron-builder --mac --config.npmRebuild=false
+  npx electron-builder --mac
   echo "==> macOS build complete."
 }
 
@@ -47,7 +47,7 @@ build_linux() {
   echo "==> Building for Linux..."
   use_shipped_prebuilds
   node scripts/build-electron.mjs
-  npx electron-builder --linux --config.npmRebuild=false
+  npx electron-builder --linux
   echo "==> Linux build complete."
 }
 
