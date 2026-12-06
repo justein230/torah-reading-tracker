@@ -7,7 +7,7 @@ Step-by-step. For the big picture (which files the app serves and how the npm si
 | File | Source of truth | You |
 |---|---|---|
 | `licenses/native/android.md` | Gradle: every library the Android app resolves, via the AboutLibraries plugin | regenerate with `npm run licenses:android` |
-| `licenses/native/ios.md` | CocoaPods: the `Pods-App-acknowledgements.markdown` that `pod install` writes | regenerate with `npm run licenses:ios` (Mac) or CI |
+| `licenses/native/ios.md` | Swift Package Manager: every remote package pinned in `Package.resolved`, with its checkout's `LICENSE` files | regenerate with `npm run licenses:ios` (Mac) or CI |
 | `licenses/native/extra.md` | Nothing: code the tools cannot see (OpenSSL inside SQLCipher, the Cordova NOTICE) | edit by hand |
 | `licenses/native/overrides/*.txt` | Nothing: license text for libraries whose build metadata carries none | add by hand when the generator asks |
 
@@ -21,7 +21,7 @@ All of them are committed. The build joins them into `dist/THIRD_PARTY_LICENSES_
 
 ## Android, step by step
 
-You need JDK 17 or newer (21 is what CI uses) and an Android SDK with platform 36 and its licenses accepted.
+You need JDK 17 or newer (21 is what CI uses) and an Android SDK with platform 37 and its licenses accepted.
 On this machine the SDK is at `~/android-sdk`, and `android/local.properties` (gitignored) points Gradle at it:
 
 ```properties
@@ -61,41 +61,48 @@ a URL, not the license text, and the plugin runs offline so it cannot fetch it. 
    - a license id when many libraries share one text: `Apache-2.0.txt` (this is how the 61 Apache libraries are covered).
 3. Re-run `npm run licenses:android`. A library's own exported text always wins over an override.
 
+iOS uses the same folder, keyed by Swift package identity (see the iOS section below).
+
 Overrides are keyed by name, not version: when you bump such a library, check whether its license text or copyright year changed.
 
 ## iOS, step by step
 
-This needs macOS with CocoaPods, because `cap sync ios` runs `pod install`, which writes the acknowledgements file.
-
-One-time setup on the Mac: Xcode with its command-line tools (`xcode-select --install`), Node LTS, and CocoaPods
-(`brew install cocoapods`). You do not need to open Xcode, build, or have a simulator.
+This needs macOS with Xcode 27 and its command-line tools (`xcode-select --install`) and Node 24 or newer. You do not need to
+open Xcode, build, or have a simulator.
 
 ```bash
-git fetch && git checkout licenses     # the branch must be pushed first
 npm ci --ignore-scripts                # same as CI; the native modules are not needed
 npm run build                          # cap sync copies dist/ into the iOS project
-npm run licenses:ios                   # cap sync ios (runs pod install), then writes licenses/native/ios.md
-git status --short                     # expect licenses/native/ios.md, and maybe ios/App/Podfile.lock
+npm run licenses:ios                   # writes licenses/native/ios.md
+git status --short                     # expect licenses/native/ios.md, and maybe Package.resolved
 ```
 
-The first `pod install` downloads the CocoaPods spec index and can take several minutes. Copy `licenses/native/ios.md` back to the
-repo (or commit it from the Mac) and run `npm test`: the `covers SQLCipher / ZIPFoundation / IONFilesystemLib` tests should now pass.
-If `ios/App/Podfile.lock` changed, look at the diff before committing it: it records which pod versions the plugins resolved to, so a change
-means the plugins moved since the lock was written. That is normal after upgrading a Capacitor plugin; commit the updated lock with the new `ios.md`.
+`licenses:ios` does three things in order: `npx cap sync ios` (regenerates `ios/App/CapApp-SPM/Package.swift` and points the
+plugins' `Package.swift` files at the installed Capacitor), `xcodebuild -resolvePackageDependencies` (checks the Swift packages
+out into `ios/App/build/spm`, gitignored), and `scripts/native-licenses.ts ios …`, which lists every pin in
+`ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` with the `LICENSE*` files of its checkout.
+Only remote packages are pinned: Capacitor and the plugins are local packages in `node_modules`, already covered by the npm list.
+The first run downloads the packages (the SQLCipher binary is the largest) and takes a minute or so.
+
+Then run `npm test`: the `covers sqlcipher.swift / zipfoundation / ion-ios-filesystem` tests must pass. If `Package.resolved`
+changed, look at the diff before committing it: it records which versions the packages resolved to, so a change means a plugin
+now asks for a different version. That is normal after upgrading a Capacitor plugin; commit it with the new `ios.md`.
+
+Overrides work as on Android, keyed by the package identity (SwiftPM's lowercased repository name, e.g. `sqlcipher.swift.txt`).
+On iOS an override **replaces** the checkout's license files, because a repository's `LICENSE` can hold more than the license:
+SQLCipher.swift appends the SQLite README to it, so `overrides/sqlcipher.swift.txt` holds just the BSD text. When you bump
+such a package, check whether its license text or copyright year changed.
 
 If it fails:
 
-- `CocoaPods could not find compatible versions for pod "<X>"` (e.g. `IONFilesystemLib (= 1.1.4, ~> 1.1.1)` in the snapshot but a plugin now needs `~> 2.0.0`):
-  `Podfile.lock` is older than the installed plugins (`package.json` uses `^` ranges, so `npm ci` can pull newer plugins than the lock was written for).
-  Run `cd ios/App && pod update <X> --repo-update`, then re-run `npm run licenses:ios` and commit the updated `Podfile.lock`.
-  After a plugin upgrade, do this proactively.
+- `No checkout of <package> in ios/App/build/spm/checkouts`: `xcodebuild -resolvePackageDependencies` did not run or failed.
+  Run it by hand (the command is in the `licenses:ios` script in `package.json`) and read its error.
+- Package resolution errors that mention `capacitor-swift-pm` or a minimum iOS version: `cap sync ios` did not run after the last
+  `npm ci`, so a plugin's `Package.swift` still points at the prebuilt Capacitor package. Run `npx cap sync ios` and retry.
+- `No license text for: <package>@<version>`: that package's checkout has no (or an empty) `LICENSE*` file. Find the text in its
+  repository and save it as `licenses/native/overrides/<identity>.txt`.
 
-- `ENOENT … Pods-App-acknowledgements.markdown`: `pod install` did not run or failed. Run `cd ios/App && pod install` and read its error. If the file is
-  elsewhere, find it with `find ios -name '*acknowledgements.markdown'` and fix the path in the `licenses:ios` script in `package.json`.
-- `No license text for: <pod>`: that pod ships no license text. Find it in the pod's repository; the iOS generator has no overrides yet, so this needs a small
-  change to `scripts/native-licenses.ts` (apply `readOverrides()` in `formatIosAcknowledgements` as `formatAndroidLicenses` does).
-
-No Mac: use CI (below). Same rule as Android: a pod with no license text makes the generator fail rather than write a gap.
+No Mac: use CI (below). Same rule as Android: a package with no license text makes the generator fail rather than write a gap.
 
 ## Without an Android SDK or a Mac: CI
 
@@ -134,6 +141,6 @@ These Gradle messages are harmless: `Using flatDir should be avoided`, `Configur
 ## Which tool does what (for debugging)
 
 - `android/app/build.gradle`: the `aboutLibraries { offlineMode = true; collect.fetchRemoteLicense = false; export { outputFile = … } }` block configures the export.
-- `scripts/native-licenses.ts`: pure functions `formatAndroidLicenses` / `formatIosAcknowledgements` plus a small CLI. Groups libraries by license text so Apache-2.0 appears once, sorts for stable diffs, and fails when a text is missing. Tests: `tests/unit/nativeLicenses.test.ts`.
+- `scripts/native-licenses.ts`: pure functions `formatAndroidLicenses` / `formatIosPackages` (with `readSwiftPackages` reading `Package.resolved` and the checkouts) plus a small CLI. Groups libraries by license text so Apache-2.0 appears once, sorts for stable diffs, and fails when a text is missing. Tests: `tests/unit/nativeLicenses.test.ts`.
 - `scripts/native-licenses-bundle.mjs`: joins `extra.md`, `android.md` and `ios.md` for the build and the dev server.
-- `scripts/native-dependencies.ts` and `tests/unit/nativeDependencies.test.ts`: read the `build.gradle` / `.podspec` files of the Capacitor plugins, Capacitor core and `android/app`, and check each shipped dependency is named in `licenses/native/` (version ignored).
+- `scripts/native-dependencies.ts` and `tests/unit/nativeDependencies.test.ts`: read the `build.gradle` / `Package.swift` files of the Capacitor plugins, Capacitor core and `android/app`, and check each shipped dependency is named in `licenses/native/` (version ignored). Capacitor itself is skipped in both forms a `Package.swift` can name it (`capacitor-swift-pm`, or `capacitor-ios` after `cap sync`).

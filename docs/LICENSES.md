@@ -17,7 +17,7 @@ The three files in `licenses/native/` are committed, so web, Docker and Electron
 | File | Produced by |
 |---|---|
 | `android.md` | **Generated:** `npm run licenses:android` (AboutLibraries Gradle plugin) |
-| `ios.md` | **Generated:** `npm run licenses:ios` (CocoaPods acknowledgements) |
+| `ios.md` | **Generated:** `npm run licenses:ios` (Swift packages in `Package.resolved` and their `LICENSE` files) |
 | `extra.md` | **Written by hand:** what the tools cannot see (OpenSSL inside SQLCipher, the Apache Cordova NOTICE) |
 | `overrides/*.txt` | **Written by hand:** license text for libraries whose build metadata has none (see `NATIVE_LICENSES.md`) |
 
@@ -72,20 +72,21 @@ declared license, so there is no need to record which one was chosen:
   (`Apache License 2.0 + MIT License`). Maven does not say AND or OR, so each one must have text, or the generator
   fails. Add it as `licenses/native/overrides/<license id>.txt`; a text named after the library applies only to
   single-license libraries.
-- **iOS:** the acknowledgements carry no license ids, so a pod whose text contains several licenses is recognised
-  by its wording and the heading names them all. Nothing can be checked here.
+- **iOS:** a Swift package with several `LICENSE*` files gets each text under a heading that joins their names.
+  The files carry no license ids, so a single file holding several licenses is recognised by its wording and the
+  heading names them all. A package with no license text fails; add it as `licenses/native/overrides/<identity>.txt`.
 
 ## The native-libraries test fails
 
 `tests/unit/nativeDependencies.test.ts` fails with `covers <dependency>` when a native dependency declared by a
 Capacitor plugin (`@capacitor/*`, `@capacitor-community/*`), by Capacitor core, or by `android/app/build.gradle`
 is not listed in `licenses/native/`. This happens after upgrading or adding a Capacitor plugin, and until the
-first generation of `android.md` / `ios.md`. The version is ignored: only `group:artifact` (or the pod name) must be listed.
+first generation of `android.md` / `ios.md`. The version is ignored: only `group:artifact` (or the Swift package identity) must be listed.
 
 Regenerate the lists (full walkthrough, troubleshooting and the reasoning behind the setup: `NATIVE_LICENSES.md`):
 
 - **Android:** `npm run licenses:android`. Needs JDK 17+ and the Android SDK (`sdk.dir` in `android/local.properties`, or `ANDROID_HOME`).
-- **iOS:** `npm run licenses:ios`. Needs macOS with CocoaPods, because `cap sync ios` runs `pod install`.
+- **iOS:** `npm run licenses:ios`. Needs macOS with Xcode 27, which resolves the Swift packages.
 - **Without either:** run the `native-licenses` workflow (`.github/workflows/native-licenses.yml`) with
   "Run workflow". It builds nothing and uploads nothing. It regenerates the files, and if they differ from
   the committed ones it fails and prints the new content in the log, to copy into `licenses/native/`. It also
@@ -100,8 +101,8 @@ What the test cannot see: license changes that come without a version change, an
 ## The native projects (`android/`, `ios/`)
 
 They are committed as source only (about 1.4 MB): Capacitor's own `.gitignore` files in each folder exclude
-build output, `Pods/`, the copied web assets and the seed database. Check `git status` after a build and never
-add `build/`, `Pods/`, `public/` or any `*.db`. `android/.gitignore` also excludes `*.jks` and `*.keystore`.
+build output, the copied web assets and the seed database. Check `git status` after a build and never
+add `build/`, `public/` or any `*.db`. `android/.gitignore` also excludes `*.jks` and `*.keystore`.
 
 `android/app/build.gradle` applies the AboutLibraries plugin only to export the dependency list; it adds
 nothing to the app. `npx cap sync` does not overwrite that file.

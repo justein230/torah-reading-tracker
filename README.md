@@ -135,6 +135,8 @@ Migration files live in `drizzle/`. The `drizzle/meta/` directory contains Drizz
 
 ## Development
 
+Requires Node.js 24 or newer.
+
 ```bash
 npm install
 
@@ -185,6 +187,11 @@ npm run cap:sync    # sync web assets to native projects
 npm run cap:ios     # open in Xcode
 npm run cap:android # open in Android Studio
 ```
+
+The apps support Android 8.0 (API 26) and iOS 16 or later. Building needs JDK 17 or newer (CI uses 21) and the
+Android SDK (platform 37) for Android, and a Mac with Xcode 27 for iOS. The iOS project uses Swift Package Manager,
+not CocoaPods: `cap sync` generates `ios/App/CapApp-SPM` and points the plugins in `node_modules` at the
+installed Capacitor, so run it (any `cap:*` command does) after every `npm install` before building in Xcode.
 
 Each `cap:*` command first runs `cap:db`, which builds a fresh pre-populated
 SQLite database from the Drizzle migrations into `public/assets/databases/torah.db`.
