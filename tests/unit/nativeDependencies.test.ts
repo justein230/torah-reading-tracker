@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseGradleDependencies, parsePodspecDependencies } from '../../scripts/native-dependencies';
+import { parseGradleDependencies, parseSwiftPackageDependencies } from '../../scripts/native-dependencies';
 
 describe('parseGradleDependencies', () => {
   it('keeps fixed versions and drops variable versions and @aar suffixes', () => {
@@ -35,13 +35,28 @@ describe('parseGradleDependencies', () => {
   });
 });
 
-describe('parsePodspecDependencies', () => {
-  it('lists non-Capacitor pods', () => {
-    const podspec = `
-      s.dependency 'Capacitor'
-      s.dependency 'SQLCipher'
-      s.dependency 'IONFilesystemLib', spec='~> 2.0.0'`;
-    expect(parsePodspecDependencies(podspec)).toEqual(['SQLCipher', 'IONFilesystemLib']);
+describe('parseSwiftPackageDependencies', () => {
+  it('lists the lowercased identities of the remote packages, whatever the version requirement', () => {
+    const packageSwift = `
+      dependencies: [
+        .package(url: "https://github.com/sqlcipher/SQLCipher.swift.git", from: "4.14.0"),
+        .package(url: "https://github.com/weichsel/ZIPFoundation", .upToNextMajor(from: "0.9.0")),
+        .package(url: "https://github.com/ionic-team/ion-ios-filesystem.git/", exact: "2.0.1")
+      ],`;
+    expect(parseSwiftPackageDependencies(packageSwift)).toEqual(['sqlcipher.swift', 'zipfoundation', 'ion-ios-filesystem']);
+  });
+
+  it('excludes Capacitor as published (capacitor-swift-pm) and as cap sync rewrites it (capacitor-ios)', () => {
+    const packageSwift = `
+      .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "8.0.0"),
+      .package(name: "capacitor-ios", path: "../../@capacitor/ios"),
+      .package(name: "capacitor-ios", path: "../ios"),
+      .package(url: "https://github.com/weichsel/ZIPFoundation.git", from: "0.9.0")`;
+    expect(parseSwiftPackageDependencies(packageSwift)).toEqual(['zipfoundation']);
+  });
+
+  it('keeps other local packages, named by their folder', () => {
+    expect(parseSwiftPackageDependencies('.package(name: "Helpers", path: "../SharedHelpers")')).toEqual(['sharedhelpers']);
   });
 });
 
@@ -65,20 +80,20 @@ describe('licenses/native/', () => {
   ];
   const declared = [
     ...gradleFiles.filter(existsSync).flatMap(file => parseGradleDependencies(readFileSync(file, 'utf-8'))),
-    ...packages.flatMap((name) => {
-      const root = path.join('node_modules', name);
-      const podspecs = existsSync(root) ? readdirSync(root).filter(f => f.endsWith('.podspec')) : [];
-      return podspecs.flatMap(f => parsePodspecDependencies(readFileSync(path.join(root, f), 'utf-8')));
-    }),
+    ...packages
+      .map(name => path.join('node_modules', name, 'Package.swift'))
+      .filter(existsSync)
+      .flatMap(file => parseSwiftPackageDependencies(readFileSync(file, 'utf-8'))),
   ];
 
   it('finds the native dependencies of the installed Capacitor plugins', () => {
     expect(declared.length).toBeGreaterThan(0);
   });
 
-  // The version is left out: Gradle may resolve a newer one than the plugin asks for.
+  // The version is left out: Gradle and SwiftPM may resolve a newer one than the plugin asks for.
+  // Android libraries are listed as group:artifact:version, Swift packages as identity@version.
   it.each([...new Set(declared.map(dependency => dependency.split(':').slice(0, 2).join(':')))])('covers %s', (dependency) => {
-    const listed = new RegExp('`' + dependency.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(:[^`]*)?`');
+    const listed = new RegExp('`' + dependency.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([:@][^`]*)?`');
     expect(notices).toMatch(listed);
   });
 });

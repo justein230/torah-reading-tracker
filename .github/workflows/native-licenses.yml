@@ -1,6 +1,6 @@
 name: native-licenses
 
-# Regenerates licenses/native/android.md and ios.md from the real Gradle / CocoaPods dependency lists and
+# Regenerates licenses/native/android.md and ios.md from the real Gradle / Swift Package Manager dependency lists and
 # fails if they differ from what is committed. Nothing is built for release and nothing is uploaded.
 # To update the files: run `npm run licenses:android` / `licenses:ios`, or copy them from a failed run's log.
 # See docs/LICENSES.md.
@@ -51,8 +51,15 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
+      # Capacitor 9's Swift packages need Xcode 27; pick the newest 27.x the runner has.
+      - name: Select Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1) || true
+          test -n "$xcode" || { echo "::error::No Xcode 27 on this runner"; exit 1; }
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
       - run: npm ci --ignore-scripts
-      - run: npm run build   # cap sync copies dist/ into the iOS project and runs `pod install`
+      - run: npm run build   # cap sync copies dist/ into the iOS project
       - run: npm run licenses:ios
       - name: Fail if licenses/native/ios.md is out of date
         run: |

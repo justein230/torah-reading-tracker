@@ -36,7 +36,7 @@
     "version": "npm run ios:version && git add ios/App/Version.xcconfig",
     "cap:ios": "npm run ios:version && npm run cap:db && npm run build && rm -rf public/assets && npx cap sync ios && npx cap open ios",
     "licenses:android": "npx cap sync android && cd android && ./gradlew :app:exportLibraryDefinitions && cd .. && tsx scripts/native-licenses.ts android android/app/build/aboutlibraries.json",
-    "licenses:ios": "npx cap sync ios && tsx scripts/native-licenses.ts ios \"ios/App/Pods/Target Support Files/Pods-App/Pods-App-acknowledgements.markdown\"",
+    "licenses:ios": "npx cap sync ios && xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -clonedSourcePackagesDirPath ios/App/build/spm && tsx scripts/native-licenses.ts ios ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved ios/App/build/spm/checkouts",
     "cap:android": "npm run cap:db && npm run build && rm -rf public/assets && npx cap sync android && npx cap open android",
     "android:release": "tsx scripts/android-release.ts",
     "db:init": "tsx scripts/db-init.ts",
