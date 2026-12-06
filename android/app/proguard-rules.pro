@@ -19,3 +19,17 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# @capacitor-community/sqlite ships no keep rules of its own. SQLCipher's native library looks
+# its Java classes up by name, and the plugin has not been tested with R8.
+-keep class net.zetetic.** { *; }
+-keep class com.getcapacitor.community.database.sqlite.** { *; }
+
+# Compile-time annotations referenced by Tink (via the plugin's androidx.security:security-crypto)
+# but not on the runtime classpath.
+-dontwarn com.google.errorprone.annotations.CanIgnoreReturnValue
+-dontwarn com.google.errorprone.annotations.CheckReturnValue
+-dontwarn com.google.errorprone.annotations.Immutable
+-dontwarn com.google.errorprone.annotations.RestrictedApi
+-dontwarn javax.annotation.Nullable
+-dontwarn javax.annotation.concurrent.GuardedBy
