@@ -5,9 +5,10 @@
 # Needs the secrets asc_key_id, asc_issuer_id and asc_key_p8 (App Store Connect team API key,
 # the full contents of the .p8 file), allowed on the `deployment` event.
 # The Mac must already have Xcode 27 selected, its license accepted and first launch run.
+# Workflow-level `when` has no `environment` filter, so match the deploy target by expression.
 when:
   - event: deployment
-    environment: testflight
+    evaluate: 'CI_PIPELINE_DEPLOY_TARGET == "testflight"'
 
 # Waits for the workflow in test.yml. Not a step-level depends_on, which would run steps in parallel.
 depends_on:
