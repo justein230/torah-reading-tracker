@@ -10,6 +10,12 @@ labels:
   pool: torah
   repo: justein/torah
 
+# The Mac has no git-lfs and this repo doesn't use LFS, so skip it in the clone step.
+clone:
+  git:
+    settings:
+      lfs: false
+
 steps:
   - name: hello
     image: bash   # local backend: the "image" only selects the shell
