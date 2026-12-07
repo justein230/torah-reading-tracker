@@ -6,6 +6,9 @@ A personal tracking app for Torah aliyah readings. Log every aliyah you read, vi
 <a href="https://play.google.com/store/apps/details?id=com.justein.torahtracker">
   <img alt="Get it on Google Play" height="60" src="./assets/GetItOnGooglePlay_Badge_Web_color_English.svg" />
 </a>
+<a href="https://apps.apple.com/us/app/torah-reading-tracker/id6837428120">
+  <img alt="Download on the App Store" height="60" src="./assets/Download_on_the_App_Store_Badge_US-UK_RGB_blk_092917.svg" />
+</a>
 
 ## Features
 
