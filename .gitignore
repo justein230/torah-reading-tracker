@@ -76,3 +76,6 @@ code_cleanup.md
 # Docs site (Docusaurus) build output
 site/build/
 site/.docusaurus/
+
+# iOS archive/export output (.woodpecker/ios-deploy.yml)
+/build/

@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - run: node scripts/build-electron.mjs
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - run: node scripts/build-electron.mjs
@@ -90,7 +90,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - name: Install rpmbuild (needed for the rpm target)
@@ -117,7 +117,7 @@ jobs:
   #     - uses: actions/checkout@v7
   #     - uses: actions/setup-node@v7
   #       with:
-  #         node-version: lts/*
+  #         node-version: 26
   #         cache: npm
   #     - uses: actions/setup-java@v6
   #       with:

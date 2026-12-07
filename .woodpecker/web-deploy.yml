@@ -4,14 +4,12 @@ when:
   - event: cron
   - event: tag
 
-steps:
-  - name: test
-    image: node:lts-slim
-    commands:
-      - npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
-      - npm run typecheck
-      - npm test
+# The tests live in test.yml (also shared with ios-deploy.yml). This is a workflow-level
+# dependency; the step-level one mentioned below is a different key.
+depends_on:
+  - test
 
+steps:
   - name: docker-build-push
     when:
       - branch: main
@@ -30,8 +28,8 @@ steps:
   # Release control: a stable vX.Y.Z tag must point at a commit on main, while
   # vX.Y.Z-dev.N / vX.Y.Z-qa.N may be cut from any branch (same rule as the GitHub
   # workflows). Steps run in order and a failure skips the rest, so a rejected tag
-  # never reaches docker-build-push-tag. Don't add `depends_on` anywhere: it turns
-  # the pipeline into a DAG and test/build would start in parallel.
+  # never reaches docker-build-push-tag. Don't add `depends_on` to any
+  # step: it turns the steps into a DAG and they would start in parallel.
   - name: verify-tag-on-main
     when:
       - event: tag

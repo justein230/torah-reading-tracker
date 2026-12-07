@@ -1,15 +1,15 @@
-FROM node:lts-slim AS builder
+FROM node:26-slim AS builder
 WORKDIR /app
 COPY package*.json ./
 # better-sqlite3 13+ ships its N-API prebuilds, so skip install scripts: otherwise npm
-# runs node-gyp on its binding.gyp, which needs Python that node:lts-slim lacks.
+# runs node-gyp on its binding.gyp, which needs Python that node:26-slim lacks.
 RUN npm ci --ignore-scripts
 COPY . .
 RUN npm run build
 RUN npx tsc -p tsconfig.server.json
 RUN npm ci --omit=dev --ignore-scripts
 
-FROM node:lts-slim
+FROM node:26-slim
 WORKDIR /app
 COPY --from=builder /app/node_modules    ./node_modules
 COPY --from=builder /app/dist            ./dist

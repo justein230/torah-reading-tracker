@@ -8,6 +8,9 @@
   },
   "version": "1.2.5",
   "license": "MIT",
+  "engines": {
+    "node": ">=26"
+  },
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
