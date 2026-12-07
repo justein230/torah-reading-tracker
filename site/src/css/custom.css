@@ -62,10 +62,6 @@
 
 .store-badges img {
   display: block;
-  width: 150px;
+  width: 180px;
   height: auto;
-}
-
-.store-badges img[alt="Download on the App Store"] {
-  width: 130px;
 }
