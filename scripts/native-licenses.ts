@@ -43,6 +43,9 @@ function fenced(text: string): string {
   return `${fence}text\n${text}\n${fence}`;
 }
 
+// A fixed locale, so the file does not depend on the machine that generates it (CI compares it with the committed one).
+const byText = (a: string, b: string) => a.localeCompare(b, 'en');
+
 /**
  * Libraries sharing the same license text are listed together, so e.g. Apache-2.0 appears once rather
  * than once per AndroidX artifact. Sections are ordered by number of libraries, then name, so regenerating
@@ -55,8 +58,6 @@ function groupByLicense(libraries: Library[]): string {
     groups.set(key, [...(groups.get(key) ?? []), library]);
   }
   const heading = (library: Library) => library.licenses.map(({ name }) => name).join(' + ');
-  // A fixed locale, so the file does not depend on the machine that generates it (CI compares it with the committed one).
-  const byText = (a: string, b: string) => a.localeCompare(b, 'en');
   return [...groups.values()]
     .sort((a, b) => b.length - a.length || byText(heading(a[0]!), heading(b[0]!)))
     .map(group => {
@@ -186,7 +187,8 @@ export function formatIosPackages(packages: SwiftPackage[], overrides: TextOverr
   const libraries = packages.map(({ identity, version, licenseTexts }): Library => {
     const override = overrides[identity];
     // A package without any license file still gets one (empty) license so that render() reports it.
-    const texts = override === undefined ? (licenseTexts.length ? licenseTexts : ['']) : [override];
+    const checkoutTexts = licenseTexts.length ? licenseTexts : [''];
+    const texts = override === undefined ? checkoutTexts : [override];
     return {
       name: `${identity}@${version}`,
       licenses: texts.map(text => ({ text: text.trim(), name: nameLicense(text, identity) })),
@@ -209,7 +211,7 @@ export function readSwiftPackages(resolvedFile: string, checkoutsDir: string): S
       throw new Error(`No checkout of ${pin.identity} in ${checkoutsDir}: run xcodebuild -resolvePackageDependencies first`);
     }
     const dir = path.join(checkoutsDir, checkout);
-    const licenseTexts = readdirSync(dir).filter(file => LICENSE_FILE.test(file)).sort()
+    const licenseTexts = readdirSync(dir).filter(file => LICENSE_FILE.test(file)).sort(byText)
       .map(file => readFileSync(path.join(dir, file), 'utf-8'));
     return { ...pin, licenseTexts };
   });
@@ -239,7 +241,7 @@ const OUTPUTS = {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [platform, ...inputs] = process.argv.slice(2);
   const output = OUTPUTS[platform as keyof typeof OUTPUTS];
-  if (!output || inputs.length !== output.inputs.length) {
+  if (inputs.length !== output?.inputs.length) {
     console.error(Object.entries(OUTPUTS)
       .map(([name, { inputs: names }]) => `Usage: tsx scripts/native-licenses.ts ${name} ${names.join(' ')}`).join('\n'));
     process.exit(1);

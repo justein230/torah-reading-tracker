@@ -26,7 +26,8 @@ export function parseGradleDependencies(gradle: string): string[] {
 
 /** SwiftPM's identity for a package location: its last path component, lowercased, without `.git`. */
 function swiftPackageIdentity(location: string): string {
-  return location.replace(/\/+$/, '').split('/').pop()!.replace(/\.git$/, '').toLowerCase();
+  const components = location.split('/').filter(Boolean); // drops the empty ones a trailing slash leaves
+  return (components.at(-1) ?? '').replace(/\.git$/, '').toLowerCase();
 }
 
 /** Identities of the Swift packages a Package.swift depends on, excluding Capacitor. */

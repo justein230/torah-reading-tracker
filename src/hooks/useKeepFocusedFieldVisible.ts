@@ -36,7 +36,7 @@ function safeAreaTop(): number {
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px)';
   document.body.appendChild(probe);
-  const inset = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+  const inset = Number.parseFloat(getComputedStyle(probe).paddingTop) || 0;
   probe.remove();
   return inset;
 }
