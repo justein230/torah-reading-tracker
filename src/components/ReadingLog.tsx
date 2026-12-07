@@ -2,7 +2,8 @@ import React, { useMemo } from 'react';
 import './ReadingLog.css';
 import { Box, Modal, ActionIcon, Group, Button } from '@mantine/core';
 import { useApp } from '../context/AppContext.js';
-import { fmtDate, groupBy } from '../utils/format.js';
+import { groupBy } from '../utils/format.js';
+import { ReadingMeta } from './shared/ReadingMeta.js';
 import { TODAY_STR } from '../api.js';
 import { EmptyState } from './shared/EmptyState.js';
 import { CollapsibleRow } from './shared/CollapsibleRow.js';
@@ -109,13 +110,7 @@ function DayCard({ dateStr, service, day, dayPseukim, dayPct, sefers, occasions,
 
   const summary = (
     <>
-      <div className="ri-date-col">
-        <div className="ri-date">{fmtDate(dateStr)}</div>
-        <div className="ri-stat-box">
-          <div>{dayPseukim} pseukim</div>
-          {verseRangeStr && <div>{verseRangeStr}</div>}
-        </div>
-      </div>
+      <ReadingMeta date={dateStr} pseukim={dayPseukim} verseRange={verseRangeStr} />
       <div className="ri-parsha">
         <div className="ri-parsha-text">
           <div className="ri-parsha-count">
@@ -178,13 +173,7 @@ function CombinedAliyahCard({ group, aliyahActions, sessionActions }: Readonly<C
   // Mirror DayCard's summary markup so .collapsible-summary styles its direct children correctly.
   const summary = (
     <>
-      <div className="ri-date-col">
-        <div className="ri-date">{fmtDate(s.displayDate)}</div>
-        <div className="ri-stat-box">
-          <div>{s.pseukim} pseukim</div>
-          {verseRangeStr && <div>{verseRangeStr}</div>}
-        </div>
-      </div>
+      <ReadingMeta date={s.displayDate} pseukim={s.pseukim} verseRange={verseRangeStr} />
       <div className="ri-parsha">
         <div className="ri-parsha-text">
           <div className="hebrew heb">

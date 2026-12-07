@@ -5,15 +5,15 @@
 .collapsible-summary { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; border-left: 4px solid transparent; padding: 14px 16px; cursor: pointer; user-select: none; transition: border-radius 0.06s ease 0.22s; color: var(--text); -webkit-appearance: none; appearance: none; }
 .collapsible-summary::after { content: '\25B6\FE0E'; font-size: 0.625rem; color: var(--muted); margin-left: auto; flex-shrink: 0; transition: transform .22s ease; }
 .collapsible-corner { position: absolute; top: 11px; right: 13px; }
-/* With actions, the right edge stacks tightly from the top: corner badge, arrow, then the icons, rather
-   than spreading them over the card's height. The text column's corner-badge padding keeps it clear. */
+/* Under a corner badge the arrow sits a fixed distance below it rather than centered, so the gap between
+   them is the same whatever the card's height. */
+.collapsible-summary:has(.collapsible-corner)::after { position: absolute; top: 42px; right: 17px; }
+/* Actions sit in the bottom-right corner. */
 .collapsible-head { position: relative; }
-/* min-height: room for the stack below (icons end at 67 + 28px) plus a ReadingRow's 12px bottom margin.
-   The arrow and icon offsets leave equal 14px gaps between the inked pill, arrow and icons. */
-.collapsible-row.has-actions .collapsible-summary { min-height: 107px; }
-.collapsible-row.has-actions .collapsible-summary::after { position: absolute; top: 45px; right: 17px; }
+/* min-height: keeps the actions clear of the centered arrow on a short card. */
+.collapsible-row.has-actions .collapsible-summary { min-height: 104px; }
 /* right: the trash glyph's right edge lines up with the arrow's (17px in); the glyph sits ~5px inside its 28px button. */
-.collapsible-actions { position: absolute; right: 12px; top: 67px; display: flex; align-items: center; gap: 4px; }
+.collapsible-actions { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 4px; }
 .collapsible-row.open .collapsible-summary { border-radius: 10px 10px 0 0; transition: border-radius 0.22s ease; }
 .collapsible-row.open .collapsible-summary::after { transform: rotate(90deg); }
 .collapsible-slider { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }

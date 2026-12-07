@@ -1,4 +1,4 @@
-import { fmtAliyah } from './format.js';
+import { fmtAliyah, fmtAliyahHebrew } from './format.js';
 import { standardRowKey } from './whatIf.js';
 import type { WhatIfPick } from './whatIf.js';
 import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah } from '../types/index.js';
@@ -31,16 +31,10 @@ export function pickId(p: PendingPick): string {
   return `${p.kind}:${whatIfKeyOf(p)}`;
 }
 
-/* Mirrors ReadingRow's aliyahHebrew logic. Numbered aliyot render as עליה N; the maftir
-   (aliyah 8, or the 'M' key used by occasion readings) renders as מפטיר. */
-function aliyahHebrew(aliyah: string): string {
-  return Number(aliyah) === 8 || aliyah === 'M' ? 'מפטיר' : `עליה ${aliyah}`;
-}
-
 export function standardPick(r: MappedRow, date: string, existing: boolean, TLIT: Record<string, string>): PendingPick {
   return {
     kind: 'standard', parsha: r.parsha, sefer: r.sefer, aliyah: String(r.aliyah), date, pseukim: r.pseukim, existing,
-    title: `${r.parsha} — ${aliyahHebrew(String(r.aliyah))}`,
+    title: `${r.parsha} — ${fmtAliyahHebrew(r.aliyah)}`,
     detail: `${TLIT[r.parsha] ?? ''} · ${fmtAliyah(r.aliyah)}`,
   };
 }
@@ -49,7 +43,7 @@ function occasionPick(oa: MappedOccasionAliyah): PendingPick {
   return {
     kind: 'occasion', id: oa.id, parsha: oa.parsha, sefer: oa.sefer, aliyah: oa.aliyahKey,
     date: oa.orig, pseukim: oa.pseukim, existing: true,
-    title: `${oa.occasion} — ${oa.parsha} · ${aliyahHebrew(oa.aliyahKey)}`,
+    title: `${oa.occasion} — ${oa.parsha} · ${fmtAliyahHebrew(oa.aliyahKey)}`,
     detail: `${oa.occasionEn} · ${oa.parshaEn} · ${fmtAliyah(oa.aliyahKey)}`,
   };
 }
@@ -58,7 +52,7 @@ function weekdayPick(wa: MappedWeekdayAliyah): PendingPick {
   return {
     kind: 'weekday', id: wa.id, parsha: wa.parsha, sefer: wa.sefer, aliyah: String(wa.aliyahNum),
     date: wa.dateRead, pseukim: wa.pseukim, existing: true,
-    title: `${wa.parsha} — ${aliyahHebrew(String(wa.aliyahNum))}`,
+    title: `${wa.parsha} — ${fmtAliyahHebrew(wa.aliyahNum)}`,
     detail: `Weekday · ${wa.parshaEn} · ${fmtAliyah(wa.aliyahNum)}`,
   };
 }

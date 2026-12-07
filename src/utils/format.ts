@@ -80,6 +80,16 @@ export function fmtAliyah(a: string | number, short = false): string {
   return short ? String(a) : `Aliyah ${a}`;
 }
 
+/**
+ * Hebrew label for an aliyah, e.g. עליה 3 for the third aliyah. The maftir (aliyah 8, or the 'M' key of
+ * occasion readings) is מפטיר and a hosafah is הוספה.
+ */
+export function fmtAliyahHebrew(a: string | number): string {
+  if (Number(a) === 8 || a === 'M') return 'מפטיר';
+  if (a === 'hosafah') return 'הוספה';
+  return `עליה ${a}`;
+}
+
 /** Calendar label for a reading: its holiday name when it has one, else the parsha. */
 export function calEntryTitle(e: { occasion?: string; parsha: string }): string {
   return e.occasion || e.parsha;

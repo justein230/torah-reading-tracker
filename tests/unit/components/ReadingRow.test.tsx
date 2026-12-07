@@ -56,6 +56,13 @@ describe('ReadingRow', () => {
     expect(screen.queryByText('Mar 15, 2024')).not.toBeInTheDocument();
   });
 
+  it('compact mode keeps the pseukim, verse range and percentage', () => {
+    renderWithProviders(<ReadingRow r={{ ...baseEntry, chapterStart: 1, verseStart: 1, chapterEnd: 2, verseEnd: 3 }} compact />);
+    expect(screen.getByText('45 pseukim')).toBeInTheDocument();
+    expect(screen.getByText('1:1–2:3')).toBeInTheDocument();
+    expect(screen.getByText('2.31%')).toBeInTheDocument();
+  });
+
   it('shows occasion and location when not a reread', () => {
     renderWithProviders(<ReadingRow r={baseEntry} />);
     expect(screen.getByText(/Shabbat/)).toBeInTheDocument();

@@ -1,19 +1,13 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext.js';
-import { fmtDate, fmtAliyah } from '../../utils/format.js';
+import { fmtAliyah, fmtAliyahHebrew } from '../../utils/format.js';
+import { ReadingMeta } from './ReadingMeta.js';
 import type { LogEntry } from '../../types/index.js';
 
 interface ReadingRowProps {
   r: LogEntry;
   compact?: boolean;
   actions?: React.ReactNode;
-}
-
-// Hebrew label for the aliyah number, or the special-case labels for hosafah/maftir.
-function aliyahHebrewLabel(aliyah: LogEntry['aliyah']): string {
-  if (aliyah === 'hosafah') return 'הוספה';
-  if (Number(aliyah) === 8) return 'מפטיר';
-  return `עליה ${aliyah}`;
 }
 
 // Formatted "chapter:verse–chapter:verse" range, or '' if the reading has no verse range
@@ -39,25 +33,13 @@ export function ReadingRow({ r, compact = false, actions = null }: Readonly<Read
     ? { borderLeft: `3px dashed ${color}` }
     : { borderLeftColor: color };
 
-  const verseRangeStr = verseRangeLabel(r);
-  const verseRange    = verseRangeStr && ` · ${verseRangeStr}`;
-  const aliyahHebrew  = aliyahHebrewLabel(r.aliyah);
-
   return (
     <div className={`reading-item${actions ? ' has-actions' : ''}`} style={{ ...borderStyle, background: bg }}>
-      {!compact && (
-        <div className="ri-date-col">
-          <div className="ri-date">{fmtDate(r.displayDate)}</div>
-          <div className="ri-stat-box">
-            <div>{r.pseukim} pseukim</div>
-            {verseRangeStr && <div>{verseRangeStr}</div>}
-          </div>
-        </div>
-      )}
+      <ReadingMeta date={compact ? undefined : r.displayDate} pseukim={r.pseukim} verseRange={verseRangeLabel(r)} />
       <div className="ri-parsha">
         <div className="ri-parsha-text">
-          <div className={`hebrew heb${compact ? ' compact-heb' : ''}`}>
-            {r.parsha} — {aliyahHebrew}
+          <div className="hebrew heb">
+            {r.parsha} — {fmtAliyahHebrew(r.aliyah)}
             {r.reread && (
               <span className="reread-badge" style={{ color, background: `${color}22` }}>
                 ↺ RE-READ
@@ -65,18 +47,12 @@ export function ReadingRow({ r, compact = false, actions = null }: Readonly<Read
             )}
           </div>
           <div className="sub">
-            {TLIT[r.parsha] ?? ''} · {fmtAliyah(r.aliyah)} · <span style={{ color }}>{seferMeta?.en ?? r.sefer}</span>{compact ? verseRange : ''}{occasion}{note}{location}
+            {TLIT[r.parsha] ?? ''} · {fmtAliyah(r.aliyah)} · <span style={{ color }}>{seferMeta?.en ?? r.sefer}</span>{occasion}{note}{location}
           </div>
         </div>
-        {compact && (
-          <div className="ri-stats">
-            <span className="ri-tag">{r.pseukim} pseukim</span>
-            <span className="ri-pct">{r.pct.toFixed(2)}%</span>
-          </div>
-        )}
         {actions && <div className="ri-footer">{actions}</div>}
       </div>
-      {!compact && <div className="ri-corner"><span className="ri-pct">{r.pct.toFixed(2)}%</span></div>}
+      <div className="ri-corner"><span className="ri-pct">{r.pct.toFixed(2)}%</span></div>
     </div>
   );
 }
