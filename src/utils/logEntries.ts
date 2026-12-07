@@ -40,12 +40,17 @@ const yearAllowed = (year: number, filters: Filters): boolean =>
 const pctOf = (pseukim: number, stats: Stats | null): number =>
   stats ? (pseukim / stats.totalPseukim) * 100 : 0;
 
-/** Push one re-read entry per scheduled future date that passes the year filter. */
+/** One log entry for a standard aliyah on one date, marked as double if it was read that way that day. */
+function standardEntry(r: MappedRow, date: string, year: number, reread: boolean): DisplayEntry {
+  return { ...r, readAsDouble: r.doubleDates.includes(date), displayDate: date, displayYear: year, reread, kind: 'standard', service: 'morning' };
+}
+
+/** Push one entry per re-read date that passes the year filter. */
 function addFutureReadings(readings: DisplayEntry[], r: MappedRow, filters: Filters): void {
   for (const dateStr of r.futDates) {
     const rereadYear = yearOf(dateStr);
     if (yearAllowed(rereadYear, filters)) {
-      readings.push({ ...r, displayDate: dateStr, displayYear: rereadYear, reread: true, kind: 'standard', service: 'morning' });
+      readings.push(standardEntry(r, dateStr, rereadYear, true));
     }
   }
 }
@@ -63,7 +68,7 @@ export function collectReadings(allRows: MappedRow[], filters: Filters): Display
     if (r.directOrig !== '') {
       const year = yearOf(r.directOrig);
       if (yearAllowed(year, filters)) {
-        readings.push({ ...r, readAsDouble: r.readAsDouble, displayDate: r.directOrig, displayYear: year, reread: false, kind: 'standard', service: 'morning' });
+        readings.push(standardEntry(r, r.directOrig, year, false));
       }
     }
     if (filters.includeFutureDates && r.hasFuture) addFutureReadings(readings, r, filters);

@@ -9,7 +9,6 @@ vi.mock('../../src/api.js', () => ({
   postSpecialReading:   vi.fn().mockResolvedValue({ id: 10 }),
   deleteSpecialReading: vi.fn().mockResolvedValue(undefined),
   getTodayStr:          vi.fn().mockReturnValue('2025-01-01'),
-  TODAY_STR:            '2025-01-01',
   mapRow:               vi.fn(r => r),
   enrichRows:           vi.fn(r => r),
 }));

@@ -10,7 +10,8 @@ import { buildGroupedOptions } from '../utils/form-options.js';
 import { ParshaField } from './shared/ParshaField.js';
 import { Ring } from './Ring.js';
 import { fmtAliyah, toDateStr, fmtDate } from '../utils/format.js';
-import { TODAY_STR } from '../api.js';
+import { useToday } from '../hooks/useToday.js';
+import { yearOf } from '../utils/dates.js';
 import { RING_PSEUKIM, RING_ALIYOT, WHATIF_DOCK_BREAKPOINT } from '../constants.js';
 import './ReadingLog.css';
 import './Overview.css';
@@ -64,6 +65,7 @@ export function WhatIfPreview({ opened, onClose }: WhatIfPreviewProps) {
   const [parsha, setParsha] = useState('');
   const [aliyot, setAliyot] = useState<string[]>([]);
   const [date, setDate] = useState<Date | null>(null);
+  const today = useToday();
   const [autoFillDate, setAutoFillDate] = useState(true);
   const [picks, setPicks] = useState<PendingPick[]>([]);
   const isNarrow = useMediaQuery('(max-width: 520px)');
@@ -185,7 +187,7 @@ export function WhatIfPreview({ opened, onClose }: WhatIfPreviewProps) {
       const pct = totalPseukim > 0 ? committed / totalPseukim * 100 : 0;
       const deltaPseukim = committed - prevCommitted;
       const deltaPct = totalPseukim > 0 ? deltaPseukim / totalPseukim * 100 : 0;
-      const year = new Date(p.date).getFullYear();
+      const year = yearOf(p.date);
       const yearPseukim = (s.byYear[year]?.uniquePseukim ?? 0) + (s.byYearFuture[year]?.pseukim ?? 0);
       running.set(pickId(p), { committed, pct, deltaPseukim, deltaPct, year, yearPseukim });
       prevCommitted = committed;
@@ -244,7 +246,7 @@ export function WhatIfPreview({ opened, onClose }: WhatIfPreviewProps) {
           placeholder="Pick a future date"
           value={date}
           onChange={d => setDate(d ? new Date(`${d}T00:00:00`) : null)}
-          minDate={new Date(`${TODAY_STR}T00:00:00`)}
+          minDate={new Date(`${today}T00:00:00`)}
           firstDayOfWeek={0}
           valueFormat="YYYY-MM-DD"
         />

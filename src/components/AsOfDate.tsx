@@ -5,7 +5,7 @@ import { useApp } from '../context/AppContext.js';
 import { computeStats, effectivePseukimOf } from '../compute.js';
 import { applyAsOfDate } from '../utils/asOfDate.js';
 import { fmtDate } from '../utils/format.js';
-import { TODAY_STR } from '../api.js';
+import { useToday } from '../hooks/useToday.js';
 import type { Stats } from '../types/index.js';
 import './Overview.css';
 
@@ -13,6 +13,7 @@ export default function AsOfDate() {
   const { allRows, occasionAliyot, weekdayAliyot, hosafotReadings, SEFER_ORDER, SEFER_MAP, filters } = useApp();
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState<string | null>(null);
+  const today = useToday();
 
   const asOfStats = useMemo<Stats | null>(() => {
     if (!date) return null;
@@ -36,7 +37,7 @@ export default function AsOfDate() {
           <DatePicker
             value={date}
             onChange={setDate}
-            maxDate={TODAY_STR}
+            maxDate={today}
             firstDayOfWeek={0}
             withNativeLevelSelect
           />

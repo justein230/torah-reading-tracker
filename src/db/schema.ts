@@ -1,4 +1,4 @@
-import { sqliteTable, sqliteView, integer, real, text, unique, index, check, primaryKey, foreignKey } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, sqliteView, integer, real, text, unique, uniqueIndex, index, check, primaryKey, foreignKey } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 export const sefarim = sqliteTable('sefarim', {
@@ -68,6 +68,8 @@ export const readings = sqliteTable('readings', {
   createdAt:   text('created_at').notNull().default(sql`(date('now'))`),
 }, (t) => [
   unique('idx_readings_aliyah_date').on(t.aliyahId, t.dateRead),
+  // At most one counted read per aliyah, so a logic slip fails loudly instead of double counting.
+  uniqueIndex('idx_readings_one_counted').on(t.aliyahId).where(sql`reading_type IN ('standard', 'double_parsha')`),
   index('idx_readings_aliyah').on(t.aliyahId),
   index('idx_readings_date').on(t.dateRead),
   check('reading_type_check', sql`${t.readingType} IN ('standard', 'double_parsha', 'additional')`),
@@ -234,7 +236,9 @@ export const hosafotReadings = sqliteTable('hosafot_readings', {
   note:           text('note'),
   location:       text('location'),
   createdAt:      text('created_at').notNull().default(sql`(datetime('now'))`),
-});
+}, (t) => [
+  unique('idx_hosafot_readings_range_date').on(t.sefer, t.chapterStart, t.verseStart, t.chapterEnd, t.verseEnd, t.dateRead),
+]);
 
 export const authSessions = sqliteTable('auth_sessions', {
   id:        integer('id').primaryKey(),

@@ -31,7 +31,6 @@ function makeDoubleRow(aliyah: number, combinedAliyah: number, overrides: Partia
     pairName: PAIR_NAME,
     pairNameEn: PAIR_NAME_EN,
     combinedAliyah,
-    readAsDouble: false,
     pseukim: 10,
     ...overrides,
   });
@@ -91,7 +90,7 @@ describe('DoubleParshaGrid — basic rendering', () => {
 // ── maftir column ─────────────────────────────────────────────────────────────
 
 describe('DoubleParshaGrid — maftir column', () => {
-  const readDouble = { readAsDouble: true, isRead: true, isReadPast: true, orig: '2024-03-16' };
+  const readDouble = { isRead: true, isReadPast: true, orig: '2024-03-16' };
 
   function render(seventh: Partial<ReturnType<typeof makeRow>>, maftir: Partial<ReturnType<typeof makeRow>>) {
     const rows = [
@@ -115,7 +114,7 @@ describe('DoubleParshaGrid — maftir column', () => {
   });
 
   it('is dashed when aliyah 7 is scheduled as part of the double', () => {
-    const { maftirCell } = render({ readAsDouble: true, isRead: true, isReadFuture: true, orig: '2099-01-01' }, {});
+    const { maftirCell } = render({ isRead: true, isReadFuture: true, orig: '2099-01-01' }, {});
     expect(maftirCell).toHaveClass('dashed');
   });
 
@@ -132,7 +131,7 @@ describe('DoubleParshaGrid — maftir column', () => {
 describe('DoubleParshaGrid — cell colors', () => {
   it('readAsDouble=true + isReadPast → solid sefer color (wiring smoke test)', () => {
     const rows = PAIR_ALIYOT.map(ca =>
-      makeDoubleRow(ca, ca, { readAsDouble: true, isRead: true, isReadPast: true, orig: '2024-01-01' })
+      makeDoubleRow(ca, ca, { isRead: true, isReadPast: true, orig: '2024-01-01' })
     );
     (useApp as Mock).mockReturnValue(makeCtx({
       pairs: [PAIR],
@@ -145,9 +144,9 @@ describe('DoubleParshaGrid — cell colors', () => {
     });
   });
 
-  it('readAsDouble=false but isReadPast=true → partial color (read as single, not as double)', () => {
+  it('covered by holiday verses only (no direct read) → partial color', () => {
     const rows = PAIR_ALIYOT.map(ca =>
-      makeDoubleRow(ca, ca, { readAsDouble: false, isRead: true, isReadPast: true, orig: '2024-01-01' })
+      makeDoubleRow(ca, ca, { isRead: true, isReadPast: true, orig: '2024-01-01', directOrig: '' })
     );
     (useApp as Mock).mockReturnValue(makeCtx({
       pairs: [PAIR],
@@ -163,7 +162,7 @@ describe('DoubleParshaGrid — cell colors', () => {
 
   it('completely unread aliyah (no isReadPast, no partialOrig) → unread background', () => {
     const rows = PAIR_ALIYOT.map(ca =>
-      makeDoubleRow(ca, ca, { readAsDouble: false, isRead: false, isReadPast: false, orig: '', partialOrig: '' })
+      makeDoubleRow(ca, ca, { isRead: false, isReadPast: false, orig: '', partialOrig: '' })
     );
     (useApp as Mock).mockReturnValue(makeCtx({
       pairs: [PAIR],
@@ -178,7 +177,7 @@ describe('DoubleParshaGrid — cell colors', () => {
 
   it('future-scheduled double aliyah gets a dashed border', () => {
     const rows = PAIR_ALIYOT.map(ca =>
-      makeDoubleRow(ca, ca, { readAsDouble: true, isRead: true, isReadFuture: true, orig: '2099-01-01' })
+      makeDoubleRow(ca, ca, { isRead: true, isReadFuture: true, orig: '2099-01-01' })
     );
     (useApp as Mock).mockReturnValue(makeCtx({
       pairs: [PAIR],
@@ -191,10 +190,10 @@ describe('DoubleParshaGrid — cell colors', () => {
     });
   });
 
-  it('partially-read double aliyah (isReadPast without readAsDouble) gets semi-transparent color', () => {
-    // partialOrig set, but no row has readAsDouble=true isReadPast=true → partial state
+  it('partially-read double aliyah (read only through holiday verses) gets semi-transparent color', () => {
+    // partialOrig set, but no row has a direct read → partial state
     const rows = PAIR_ALIYOT.map(ca =>
-      makeDoubleRow(ca, ca, { readAsDouble: false, isRead: true, isReadPast: true, orig: '2024-01-01', partialOrig: '2024-01-01' })
+      makeDoubleRow(ca, ca, { isRead: true, isReadPast: true, orig: '2024-01-01', directOrig: '', partialOrig: '2024-01-01' })
     );
     (useApp as Mock).mockReturnValue(makeCtx({
       pairs: [PAIR],
@@ -210,7 +209,7 @@ describe('DoubleParshaGrid — cell colors', () => {
 
   it('read+hasFuture → shows reread dot', () => {
     const rows = PAIR_ALIYOT.map(ca =>
-      makeDoubleRow(ca, ca, { readAsDouble: true, isRead: true, isReadPast: true, hasFuture: true, orig: '2024-01-01' })
+      makeDoubleRow(ca, ca, { isRead: true, isReadPast: true, hasFuture: true, orig: '2024-01-01' })
     );
     (useApp as Mock).mockReturnValue(makeCtx({
       pairs: [PAIR],
@@ -227,7 +226,7 @@ describe('DoubleParshaGrid — cell colors', () => {
 describe('DoubleParshaGrid — header badge', () => {
   it('shows 0/7 Aliyot in the sefer header when no aliyot are read as double', () => {
     const rows = PAIR_ALIYOT.map(ca =>
-      makeDoubleRow(ca, ca, { readAsDouble: false, isRead: false })
+      makeDoubleRow(ca, ca, { isRead: false })
     );
     (useApp as Mock).mockReturnValue(makeCtx({
       pairs: [PAIR],
@@ -241,7 +240,7 @@ describe('DoubleParshaGrid — header badge', () => {
 
   it('shows 7/7 Aliyot when all aliyot are read as double', () => {
     const rows = PAIR_ALIYOT.map(ca =>
-      makeDoubleRow(ca, ca, { readAsDouble: true, isRead: true, isReadPast: true, orig: '2024-01-01' })
+      makeDoubleRow(ca, ca, { isRead: true, isReadPast: true, orig: '2024-01-01' })
     );
     (useApp as Mock).mockReturnValue(makeCtx({
       pairs: [PAIR],
@@ -257,7 +256,6 @@ describe('DoubleParshaGrid — header badge', () => {
     // 4 of 7 aliyot read as double
     const rows = PAIR_ALIYOT.map(ca =>
       makeDoubleRow(ca, ca, {
-        readAsDouble: ca <= 4,
         isRead: ca <= 4, isReadPast: ca <= 4, orig: ca <= 4 ? '2024-01-01' : '',
       })
     );

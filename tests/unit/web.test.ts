@@ -219,3 +219,15 @@ describe('mutation logging', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('DELETE /api/readings/999 failed'), expect.anything());
   });
 });
+
+describe('failed GETs', () => {
+  it('throws the server\'s detail instead of returning the error body as data', async () => {
+    mockFetchOnce(() => Promise.resolve(jsonResponse({ detail: 'Internal error' }, false, 500)));
+    await expect(fetchAliyot()).rejects.toMatchObject({ message: 'Internal error', detail: 'Internal error' });
+  });
+
+  it('names the request when the error body is not JSON', async () => {
+    mockFetchOnce(() => Promise.resolve({ ok: false, status: 502, json: () => Promise.reject(new Error('bad json')) } as Response));
+    await expect(fetchReadings()).rejects.toThrow('Request failed: /api/readings (502)');
+  });
+});

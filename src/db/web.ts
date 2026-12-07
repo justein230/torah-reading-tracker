@@ -11,7 +11,17 @@ import { NO_HOLIDAY_DATES } from '../utils/occasionDates.js';
 // logging attempt/outcome here alone covers postReading/putReading/deleteReading and all
 // special/weekday/hosafah variants below, without instrumenting each call site.
 
-const getJson = <T>(path: string): Promise<T> => fetch(path).then(r => r.json() as Promise<T>);
+// Throws on a failed response, so an error body is never mistaken for data.
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(path);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    const detail = body?.detail ?? `Request failed: ${path} (${res.status})`;
+    logEvent('warn', 'fetch', `GET ${path} failed`, { status: res.status, detail });
+    throw Object.assign(new Error(detail), { detail });
+  }
+  return res.json() as Promise<T>;
+}
 
 // Sends the JSON body and logs the outcome; throws the server's `{ detail }` (or the fallback) on failure.
 async function send(path: string, method: string, body: unknown, fallback: string): Promise<Response> {

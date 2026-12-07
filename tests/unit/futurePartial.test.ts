@@ -98,6 +98,6 @@ describe('isAliyahFuturePartial', () => {
   it('is true for an unread aliyah with a future partial, false once read or with none', () => {
     expect(isAliyahFuturePartial([makeRow({ futurePartialOrig: '2099-01-01' })])).toBe(true);
     expect(isAliyahFuturePartial([makeRow()])).toBe(false);
-    expect(isAliyahFuturePartial([makeRow({ futurePartialOrig: '2099-01-01', readAsDouble: true, isReadPast: true })])).toBe(false);
+    expect(isAliyahFuturePartial([makeRow({ futurePartialOrig: '2099-01-01', directOrig: '2024-01-01', isReadPast: true })])).toBe(false);
   });
 });

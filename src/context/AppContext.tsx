@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fetchMeta, fetchAliyot, fetchHebcal, mapRow, enrichRows, mapOccasionAliyahRow, mapSpecialReadingRow,
          mapWeekdayAliyahRow, mapHosafahRow, fetchOccasions, fetchOccasionAliyot, fetchSpecialReadings,
          fetchWeekdayAliyot, fetchHosafotReadings, fetchCanWrite } from '../api.js';
 import { computeStats, enrichPartialOrig, enrichOccasionPartialOrig, enrichWeekdayPartialOrig, enrichHosafotPartialOrig } from '../compute.js';
 import { TABS } from '../constants.js';
+import { useToday } from '../hooks/useToday.js';
 import { logEvent } from '../utils/logger-client/index.js';
 import { errText } from '../utils/errText.js';
 import { NO_HOLIDAY_DATES } from '../utils/occasionDates.js';
@@ -64,6 +65,10 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
   const [whatIfOpen,     setWhatIfOpen]     = useState(false);
   const [forecastConfig, setForecastConfig] = useState<ForecastConfig>({ lookbackYears: 1, paceOverride: null });
 
+  const applyHebcal = useCallback((data: HebcalData) => {
+    setHebcal({ ...data, holidayDates: data.holidayDates ?? NO_HOLIDAY_DATES });
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -95,17 +100,18 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
         fetchMeta(),
         fetchAliyot(),
         fetchHebcal().catch(() => HEBCAL_PENDING),
-        fetchOccasions().catch(() => []),
-        fetchOccasionAliyot().catch(() => []),
-        fetchSpecialReadings().catch(() => []),
-        fetchWeekdayAliyot().catch(() => []),
-        fetchHosafotReadings().catch(() => []),
+        // No fallback for these: stats built without them would be silently wrong.
+        fetchOccasions(),
+        fetchOccasionAliyot(),
+        fetchSpecialReadings(),
+        fetchWeekdayAliyot(),
+        fetchHosafotReadings(),
       ]);
 
       const rows = enrichRows(raw.map(mapRow));
       setLookups(buildMetaLookups(meta, rows));
       setRawRows(rows);
-      setHebcal({ ...hebcal, holidayDates: hebcal.holidayDates ?? NO_HOLIDAY_DATES });
+      applyHebcal(hebcal);
       setOccasions(occ);
       setOccasionAliyot(oa.map(mapOccasionAliyahRow));
       setSpecialReadings(sr.map(mapSpecialReadingRow));
@@ -118,7 +124,7 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
       setLoadError(errText(e));
     });
     void fetchCanWrite().then(setCanWrite);
-  }, []);
+  }, [applyHebcal]);
 
   const refreshCanWrite = useCallback(async () => {
     setCanWrite(await fetchCanWrite());
@@ -164,6 +170,17 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
     const hr = await fetchHosafotReadings();
     setHosafotReadings(hr.map(mapHosafahRow));
   }, []);
+
+  // The mapped rows (read vs. scheduled) and the upcoming-parsha schedule depend on today's date,
+  // so reload them when the day changes under an app that was left open or resumed.
+  const today = useToday();
+  const loadedDay = useRef(today);
+  useEffect(() => {
+    if (loadedDay.current === today) return;
+    loadedDay.current = today;
+    Promise.all([refresh(), refreshSpecial(), refreshWeekday(), refreshHosafot(), fetchHebcal().then(applyHebcal)])
+      .catch((e: unknown) => logEvent('error', 'client', 'Reload for the new day failed', { detail: errText(e) }));
+  }, [today, refresh, refreshSpecial, refreshWeekday, refreshHosafot, applyHebcal]);
 
   const stats = useMemo(
     () => ready ? computeStats(allRows, enrichedOccasionAliyot, SEFER_ORDER, SEFER_MAP, filters, enrichedWeekdayAliyot, enrichedHosafotReadings) : null,

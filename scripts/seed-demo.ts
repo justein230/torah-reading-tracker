@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import Database from 'better-sqlite3';
 import { initDb } from '../src/db/init.js';
-import { createDb, createServerTransact } from '../src/db/drizzle-server.js';
+import { createDb } from '../src/db/drizzle-server.js';
 import { createRepository } from '../src/db/repository.js';
 import { loadDemoReference, writeDemoPlan } from '../src/db/demoSeed.js';
 import { DEMO_PROFILES, mulberry32, planDemoReadings, type DemoProfileName } from '../src/utils/demoReadings.js';
@@ -49,7 +49,8 @@ for (const name of names) {
   raw.pragma('foreign_keys = ON');
 
   const db   = createDb(raw);
-  const repo = createRepository(db, async (sql, params = []) => raw.prepare(sql).all(...params), createServerTransact(() => raw));
+  // The whole seed runs in the one transaction below, so the repository must not open its own.
+  const repo = createRepository(db, async (sql, params = []) => raw.prepare(sql).all(...params), work => work());
   const plan = planDemoReadings(loadDemoReference(db), { sedra: SEDRA_CACHE, holidays: HOLIDAY_CACHE }, DEMO_PROFILES[name], asOf, mulberry32(seed));
   raw.exec('BEGIN'); // one transaction: thousands of separately-synced inserts take minutes
   await writeDemoPlan(repo, plan);

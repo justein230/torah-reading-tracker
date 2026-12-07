@@ -1,6 +1,6 @@
 import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah, Filters, ForecastConfig, ForecastResult, Stats, SeferStats, SeferMeta, YearEntry } from './types/index.js';
 import { daysBetween } from './utils/format.js';
-import { localDateStr } from './utils/dates.js';
+import { localDateStr, yearOf } from './utils/dates.js';
 import { partiallyOverlaps, fullyContains, versesOverlap, type VerseRange } from './utils/verseRange.js';
 
 function earliestDate(dates: string[]): string {
@@ -130,12 +130,6 @@ export function enrichHosafotPartialOrig(
   ]);
 }
 
-/**
- * Projects a completion date for the full Torah based on historical reading pace.
- * Uses a rolling lookback window (or a manual pace override) to derive pseukim/year,
- * then extrapolates from remaining pseukim. Returns { completion, ratePerYear, remaining }
- * or null if there isn't enough data to project.
- */
 function buildVerseKeySets(allRows: MappedRow[], seferMap: Record<string, SeferMeta>): { allKeys: Set<string>; readKeys: Set<string> } {
   const allKeys  = new Set<string>();
   const readKeys = new Set<string>();
@@ -198,18 +192,29 @@ function computeReadingRate(readings: DatedReading[], forecastConfig: ForecastCo
   return rate > 0 ? rate : null;
 }
 
-// Used by estimateCompletion below and by Forecast.tsx's reverse target-year calculator —
-// both need the same total-minus-read pseukim figure, adjusted for special-reading credit.
-export function remainingPseukim(allRows: MappedRow[], stats: Pick<Stats, 'specialTotalPseukim' | 'specialReadPseukim'>, seferMap: Record<string, SeferMeta> = {}): number {
+export type SpecialPseukim = Pick<Stats, 'specialTotalPseukim' | 'specialReadPseukim' | 'specialFuturePseukim'>;
+
+const NO_SPECIAL_PSEUKIM: SpecialPseukim = { specialTotalPseukim: 0, specialReadPseukim: 0, specialFuturePseukim: 0 };
+
+// Pseukim neither read nor scheduled. The one definition behind both the completion estimate and
+// Forecast.tsx's target-year calculator. specialTotalPseukim is the special readings that overlap no
+// standard aliyah, so they add to the total as well as to what has been read or scheduled.
+export function remainingPseukim(allRows: MappedRow[], special: SpecialPseukim, seferMap: Record<string, SeferMeta> = {}): number {
   const { allKeys, readKeys } = buildVerseKeySets(allRows, seferMap);
-  const totalPseukim     = allKeys.size  + stats.specialTotalPseukim;
-  const committedPseukim = readKeys.size + stats.specialReadPseukim;
+  const totalPseukim     = allKeys.size  + special.specialTotalPseukim;
+  const committedPseukim = readKeys.size + special.specialReadPseukim + special.specialFuturePseukim;
   return totalPseukim - committedPseukim;
 }
 
-export function estimateCompletion(allRows: MappedRow[], forecastConfig: ForecastConfig, specialTotalPseukim = 0, specialReadPseukim = 0, seferMap: Record<string, SeferMeta> = {}, specialReads: DatedReading[] = []): ForecastResult | null {
+/**
+ * Projects a completion date for the full Torah based on historical reading pace.
+ * Uses a rolling lookback window (or a manual pace override) to derive pseukim/year,
+ * then extrapolates from remaining pseukim. Returns { completion, ratePerYear, remaining }
+ * or null if there isn't enough data to project.
+ */
+export function estimateCompletion(allRows: MappedRow[], forecastConfig: ForecastConfig, special: SpecialPseukim = NO_SPECIAL_PSEUKIM, seferMap: Record<string, SeferMeta> = {}, specialReads: DatedReading[] = []): ForecastResult | null {
   const today            = new Date();
-  const remaining        = remainingPseukim(allRows, { specialTotalPseukim, specialReadPseukim }, seferMap);
+  const remaining        = remainingPseukim(allRows, special, seferMap);
   const ratePerYear      = computeReadingRate([...datedStandardReads(allRows), ...specialReads], forecastConfig, today, seferMap);
   if (ratePerYear === null) return null;
   const daysLeft   = (remaining / ratePerYear) * 365.25;
@@ -220,12 +225,12 @@ export function estimateCompletion(allRows: MappedRow[], forecastConfig: Forecas
 export function estimateCompletionFromStats(
   allRows: MappedRow[],
   forecastConfig: ForecastConfig,
-  stats: Pick<Stats, 'specialReadPseukim' | 'specialFuturePseukim'>,
+  stats: SpecialPseukim,
   seferMap: Record<string, SeferMeta> = {},
   specialReadings?: SpecialReadings,
 ): ForecastResult | null {
   const specialReads = specialReadings ? datedSpecialReads(specialReadings) : [];
-  return estimateCompletion(allRows, forecastConfig, 0, stats.specialReadPseukim + stats.specialFuturePseukim, seferMap, specialReads);
+  return estimateCompletion(allRows, forecastConfig, stats, seferMap, specialReads);
 }
 
 function addToYear(
@@ -284,7 +289,7 @@ function processChartYears(
   addToYear(byYear, SEFER_MAP, r.yearRead, r.sefer, r.pseukim, r.pct, r.occasion);
   if (filters.includeFutureDates && r.hasFuture) {
     for (const dateStr of r.futDates)
-      addToYear(byYear, SEFER_MAP, new Date(dateStr).getFullYear(), r.sefer, r.pseukim, r.pct, null);
+      addToYear(byYear, SEFER_MAP, yearOf(dateStr), r.sefer, r.pseukim, r.pct, null);
   }
 }
 
@@ -344,12 +349,29 @@ export function isSeferAllowed(sefer: string, filters: Filters): boolean {
 }
 
 // ── double-parsha pair aggregation (used by DoubleParshaGrid.tsx) ─────────────
-// A double-parsha pair's 7 combined aliyot can each be satisfied by either its own
-// standard reading or a reading marked readAsDouble; these helpers determine read/partial
-// state per combined aliyah and roll pseukim totals up across a pair.
+// A combined aliyah is made of one or more regular aliyot. It is read once every one of them has
+// been, whether individually or as the double (which records all of them). `directOrig` is a regular
+// aliyah's first such read; being covered by holiday verses alone only makes the cell partial.
+
+/** The date by which all of these aliyot had been read (or will have been), or '' if one never was. */
+function completionDate(rows: MappedRow[]): string {
+  if (!rows.length || rows.some(r => !r.directOrig)) return '';
+  return rows.map(r => r.directOrig).sort((a, b) => a.localeCompare(b)).at(-1) as string;
+}
+
+/**
+ * Read state of one combined aliyah. `coveringRows` are aliyot that contain it (combined aliyah 7,
+ * for the maftir), so completing them completes it too.
+ */
+export function pairAliyahState(rows: MappedRow[], coveringRows: MappedRow[] = []): { date: string; isReadPast: boolean; isReadFuture: boolean } {
+  const dates = [completionDate(rows), completionDate(coveringRows)].filter(Boolean);
+  const date  = dates.length ? earliestDate(dates) : '';
+  const today = localDateStr();
+  return { date, isReadPast: date !== '' && date <= today, isReadFuture: date > today };
+}
 
 export function isAliyahRead(rows: MappedRow[]): boolean {
-  return rows.some(r => r.readAsDouble && r.isReadPast);
+  return pairAliyahState(rows).isReadPast;
 }
 
 export function isAliyahPartial(rows: MappedRow[]): boolean {
@@ -357,7 +379,7 @@ export function isAliyahPartial(rows: MappedRow[]): boolean {
 }
 
 export function isAliyahFuturePartial(rows: MappedRow[]): boolean {
-  return !isAliyahRead(rows) && rows.some(r => r.futurePartialOrig);
+  return !isAliyahRead(rows) && rows.some(r => r.isReadFuture || r.futurePartialOrig);
 }
 
 /** A double parsha's maftir, combined aliyah 8: the second parsha's own maftir, always inside combined aliyah 7. */
@@ -633,7 +655,7 @@ function applyUniquePseukim(filteredRows: MappedRow[], byYear: Record<number, Ye
     if (r.yearRead === null) continue;
     applyForYear(r.yearRead, r);
     if (filters.includeFutureDates && r.hasFuture) {
-      for (const dateStr of r.futDates) applyForYear(new Date(dateStr).getFullYear(), r);
+      for (const dateStr of r.futDates) applyForYear(yearOf(dateStr), r);
     }
   }
 }

@@ -1,13 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Card, Group, Text, Progress } from '@mantine/core';
 import { fetchLocationStats } from '../api.js';
+import { logEvent } from '../utils/logger-client/index.js';
+import { errText } from '../utils/errText.js';
 import type { LocationStat } from '../types/index.js';
 
 export function LocationStats() {
   const [rows, setRows] = useState<LocationStat[] | null>(null);
 
   useEffect(() => {
-    fetchLocationStats().then(setRows);
+    fetchLocationStats()
+      .then(setRows)
+      .catch((e: unknown) => logEvent('warn', 'client', 'Location stats failed to load', { detail: errText(e) }));
   }, []);
 
   if (!rows) return null;

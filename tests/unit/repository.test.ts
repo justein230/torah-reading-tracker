@@ -174,6 +174,21 @@ describe('standard readings', () => {
     expect((await repo.fetchAliyot())[0]).toMatchObject({ orig: '2025-02-01' });
   });
 
+  // The counted row is always the aliyah's earliest read. Back-filling an older read must take the
+  // count from the later one, or that later date would show as the aliyah's first read and the
+  // older one as a "re-read" (in `fut`), which reads as scheduled even though it is in the past.
+  it('makes a back-filled earlier reading the counted one', async () => {
+    const a = aliyah();
+    await repo.postReading({ ...a, date_read: '2025-02-01' });
+    const backfill = await repo.postReading({ ...a, date_read: '2024-02-01' });
+    expect(backfill.reading_type).toBe('standard');
+    expect(raw.prepare('SELECT date_read, reading_type FROM readings ORDER BY date_read').all()).toEqual([
+      { date_read: '2024-02-01', reading_type: 'standard' },
+      { date_read: '2025-02-01', reading_type: 'additional' },
+    ]);
+    expect((await repo.fetchAliyot())[0]).toMatchObject({ orig: '2024-02-01', fut: '2025-02-01' });
+  });
+
   it('leaves the counted reading alone when a re-read is deleted', async () => {
     const a = aliyah();
     await repo.postReading({ ...a, date_read: '2025-01-01' });
@@ -247,6 +262,75 @@ describe('hosafot readings', () => {
 
   it('400s when required fields are missing', async () => {
     expect(await rejection(repo.postHosafah(hosafah({ sefer: '', date_read: '' })))).toMatchObject({ status: 400, detail: 'sefer, date_read are required' });
+  });
+});
+
+describe('double_dates', () => {
+  const pair = () => one<{ id: number; parsha: string }>('SELECT pp.id, p.name AS parsha FROM parsha_pairs pp JOIN parshiot p ON p.id = pp.parsha1_id LIMIT 1');
+  const rowOf = async (parsha: string) => (await repo.fetchAliyot()).find(r => r.parsha === parsha && r.aliyah === 1)!;
+
+  it('lists a double reading that is only a re-read, and no individual one', async () => {
+    const { id, parsha } = pair();
+    await repo.postReading({ parsha, aliyah: 1, date_read: '2024-01-06' });
+    await repo.postReading({ parsha, aliyah: 1, date_read: '2025-04-05', reading_type: 'double_parsha', pair_id: id });
+    expect((await rowOf(parsha)).double_dates).toBe('2025-04-05');
+  });
+
+  it('keeps the double date when a back-filled individual read takes over the count', async () => {
+    const { id, parsha } = pair();
+    await repo.postReading({ parsha, aliyah: 1, date_read: '2025-04-05', reading_type: 'double_parsha', pair_id: id });
+    await repo.postReading({ parsha, aliyah: 1, date_read: '2024-01-06' });
+    expect((await rowOf(parsha)).double_dates).toBe('2025-04-05');
+  });
+});
+
+describe('input validation', () => {
+  const BAD_DATE = { status: 400, detail: 'date_read must be a date written as YYYY-MM-DD' };
+  const badDate = 'next week';
+
+  it('400s a date that is not a real YYYY-MM-DD day, on every write that takes one', async () => {
+    const a = aliyah();
+    const { id: hosafahId } = await repo.postHosafah(hosafah());
+    const writes = [
+      () => repo.postReading({ ...a, date_read: '2025-02-30' }),
+      () => repo.postSpecialReading({ occasion_aliyah_id: 1, date_read: badDate }),
+      () => repo.postWeekdayReading({ weekday_aliyah_id: 1, date_read: badDate }),
+      () => repo.postHosafah(hosafah({ date_read: badDate })),
+      () => repo.putHosafah(hosafahId, { date_read: badDate }),
+      () => repo.putWeekdayReading(1, { date_read: badDate }),
+      () => repo.putSession({ date_read: badDate, hosafot: { keep: [hosafahId], remove: [] } }),
+    ];
+    for (const write of writes) expect(await rejection(write())).toMatchObject(BAD_DATE);
+    expect(one('SELECT COUNT(*) AS n FROM readings')).toEqual({ n: 0 });
+  });
+
+  it.each([
+    ['sefer',       { sefer: 'Nope' }],
+    ['parsha_id_1', { parsha_id_1: 9999 }],
+    ['parsha_id_2', { parsha_id_2: 9999 }],
+    ['occasion_id', { occasion_id: 9999 }],
+  ])('400s a hosafah with an unknown %s', async (field, over) => {
+    expect(await rejection(repo.postHosafah(hosafah(over)))).toMatchObject({ status: 400, detail: `Unknown ${field}` });
+  });
+
+  it('400s a reading with an unknown pair_id', async () => {
+    const err = await rejection(repo.postReading({ ...aliyah(), date_read: '2025-01-01', pair_id: 9999 }));
+    expect(err).toMatchObject({ status: 400, detail: 'Unknown pair_id' });
+  });
+});
+
+describe('duplicate guards', () => {
+  it('409s recording or moving a hosafah onto an identical range and date', async () => {
+    await repo.postHosafah(hosafah());
+    expect(await rejection(repo.postHosafah(hosafah()))).toMatchObject({ status: 409, detail: 'This hosafah reading was already recorded on that date.' });
+    const { id } = await repo.postHosafah(hosafah({ date_read: '2025-02-01' }));
+    expect(await rejection(repo.putHosafah(id, { date_read: '2025-01-01' }))).toMatchObject({ status: 409 });
+  });
+
+  it('the database itself refuses a second counted reading of an aliyah', async () => {
+    await repo.postReading({ ...aliyah(), date_read: '2025-01-01' });
+    const insert = () => raw.prepare("INSERT INTO readings (aliyah_id, date_read, reading_type) SELECT aliyah_id, '2025-02-01', 'standard' FROM readings").run();
+    expect(insert).toThrow(/UNIQUE constraint failed/);
   });
 });
 
@@ -426,6 +510,19 @@ describe('sessions', () => {
       { date_read: '2025-03-01', reading_type: 'additional' },
     ]);
     expect((await repo.fetchAliyot())[0]).toMatchObject({ orig: '2025-02-01' });
+  });
+
+  // Moving the counted read past a re-read must hand the count to the now-earlier re-read. Otherwise
+  // the 2025 read lands in `fut` and the aliyah shows as scheduled for 2026, not read in 2025.
+  it('hands the count to an earlier re-read when the counted reading is moved after it', async () => {
+    const { r1 } = await morning();
+    await repo.postReading({ parsha: PARSHA(), aliyah: 1, date_read: '2025-06-01' });
+    await repo.putSession({ date_read: '2026-01-03', readings: { keep: [r1], remove: [], add: [] } });
+    expect(raw.prepare(`SELECT r.date_read, r.reading_type FROM readings r JOIN aliyot a ON a.id = r.aliyah_id WHERE a.aliyah = 1 ORDER BY r.date_read`).all()).toEqual([
+      { date_read: '2025-06-01', reading_type: 'standard' },
+      { date_read: '2026-01-03', reading_type: 'additional' },
+    ]);
+    expect((await repo.fetchAliyot())[0]).toMatchObject({ orig: '2025-06-01', fut: '2026-01-03' });
   });
 
   it('promotes a double-parsha re-read back to double_parsha', async () => {

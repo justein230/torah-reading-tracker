@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { computeStats, estimateCompletion, countPseukim, computeRing, effectivePseukimOf, committedPseukimOf, remainingPseukim, datedSpecialReads, isAliyahRead, isAliyahPartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, PAIR_MAFTIR } from '../../src/compute.js';
+import { computeStats, estimateCompletion, countPseukim, computeRing, effectivePseukimOf, committedPseukimOf, remainingPseukim, datedSpecialReads, pairAliyahState, isAliyahRead, isAliyahPartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, PAIR_MAFTIR } from '../../src/compute.js';
 import { makeWA, makeHosafah } from '../helpers/fixtures.js';
 import type { MappedRow, MappedOccasionAliyah, MappedHosafah, Filters } from '../../src/types/index.js';
 
@@ -30,7 +30,7 @@ function makeRow(overrides: Partial<MappedRow> = {}): MappedRow {
     chapterStart: chapter, verseStart: 1, chapterEnd: chapter, verseEnd: pseukim,
     isRead: false, isReadPast: false, isReadFuture: false, isFuture: false, isReread: false,
     hasFuture: false, yearRead: null, futureYear: null, allYears: [],
-    orig: '', directOrig: '', readAsDouble: false, partialOrig: '', futurePartialOrig: '', isCoveredPast: false, futDates: [], occasion: '', location: '', rereadCount: 0,
+    orig: '', directOrig: '', doubleDates: [], partialOrig: '', futurePartialOrig: '', isCoveredPast: false, futDates: [], occasion: '', location: '', rereadCount: 0,
     ...overrides,
   };
 }
@@ -264,8 +264,8 @@ describe('estimateCompletion — special readings count toward pace', () => {
   it('does not double count pseukim already read as a standard aliyah', () => {
     withFakeToday(() => {
       const oa = makeOA({ sefer: 'Genesis', chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 31, pseukim: 31, isReadPast: true, isRead: true, orig: '2026-02-01' });
-      const without = estimateCompletion(base(), CONFIG, 0, 0, SEFER_MAP, []);
-      const withOA  = estimateCompletion(base(), CONFIG, 0, 0, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, occasionAliyot: [oa] }));
+      const without = estimateCompletion(base(), CONFIG, undefined, SEFER_MAP, []);
+      const withOA  = estimateCompletion(base(), CONFIG, undefined, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, occasionAliyot: [oa] }));
       expect(withOA!.ratePerYear).toBe(without!.ratePerYear);
     });
   });
@@ -273,8 +273,8 @@ describe('estimateCompletion — special readings count toward pace', () => {
   it('ignores special readings older than the lookback window', () => {
     withFakeToday(() => {
       const wa = makeWA({ sefer: 'Genesis', chapterStart: 10, verseStart: 1, chapterEnd: 10, verseEnd: 6, pseukim: 6, isReadPast: true, dateRead: '2020-01-01' });
-      const without = estimateCompletion(base(), CONFIG, 0, 0, SEFER_MAP, []);
-      const withWA  = estimateCompletion(base(), CONFIG, 0, 0, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [wa] }));
+      const without = estimateCompletion(base(), CONFIG, undefined, SEFER_MAP, []);
+      const withWA  = estimateCompletion(base(), CONFIG, undefined, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [wa] }));
       expect(withWA!.ratePerYear).toBe(without!.ratePerYear);
     });
   });
@@ -322,34 +322,34 @@ describe('estimateCompletion — scheduled readings count toward pace', () => {
 
   it('credits the scheduled pseukim over the days from the first reading to today', () => {
     withToday(TODAY, () => {
-      const result = estimateCompletion([...done(), scheduledRow('2026-10-13')], CONFIG, 0, 0, SEFER_MAP, []);
+      const result = estimateCompletion([...done(), scheduledRow('2026-10-13')], CONFIG, undefined, SEFER_MAP, []);
       expect(result!.ratePerYear).toBe(Math.round(300 / 347 * 365.25));
     });
   });
 
   it('treats a scheduled special reading exactly like a scheduled standard aliyah', () => {
     withToday(TODAY, () => {
-      const viaStandard = estimateCompletion([...done(), scheduledRow('2026-10-13')], CONFIG, 0, 0, SEFER_MAP, []);
-      const viaSpecial  = estimateCompletion(done(), CONFIG, 0, 0, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [scheduledWA('2026-10-13')] }));
+      const viaStandard = estimateCompletion([...done(), scheduledRow('2026-10-13')], CONFIG, undefined, SEFER_MAP, []);
+      const viaSpecial  = estimateCompletion(done(), CONFIG, undefined, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [scheduledWA('2026-10-13')] }));
       expect(viaSpecial!.ratePerYear).toBe(viaStandard!.ratePerYear);
     });
   });
 
   it('a far-future scheduled reading adds only its own pseukim; it does not stretch the span', () => {
     withToday(TODAY, () => {
-      const result = estimateCompletion([...done(), scheduledRow('2027-09-15')], CONFIG, 0, 0, SEFER_MAP, []);
+      const result = estimateCompletion([...done(), scheduledRow('2027-09-15')], CONFIG, undefined, SEFER_MAP, []);
       expect(result!.ratePerYear).toBe(Math.round(300 / 347 * 365.25));
     });
   });
 
   it('gives the same pace whether a reading is scheduled or already done (so nothing jumps when its day arrives)', () => {
     withToday(TODAY, () => {
-      const asScheduled = estimateCompletion([...done(), scheduledRow('2026-09-13')], CONFIG, 0, 0, SEFER_MAP, []);
-      const asDone      = estimateCompletion([...done(), { ...scheduledRow('2026-09-13'), isReadFuture: false, isReadPast: true }], CONFIG, 0, 0, SEFER_MAP, []);
+      const asScheduled = estimateCompletion([...done(), scheduledRow('2026-09-13')], CONFIG, undefined, SEFER_MAP, []);
+      const asDone      = estimateCompletion([...done(), { ...scheduledRow('2026-09-13'), isReadFuture: false, isReadPast: true }], CONFIG, undefined, SEFER_MAP, []);
       expect(asDone!.ratePerYear).toBe(asScheduled!.ratePerYear);
 
-      const specialScheduled = estimateCompletion(done(), CONFIG, 0, 0, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [scheduledWA('2026-09-13')] }));
-      const specialDone      = estimateCompletion(done(), CONFIG, 0, 0, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [{ ...scheduledWA('2026-09-13'), isReadFuture: false, isReadPast: true }] }));
+      const specialScheduled = estimateCompletion(done(), CONFIG, undefined, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [scheduledWA('2026-09-13')] }));
+      const specialDone      = estimateCompletion(done(), CONFIG, undefined, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [{ ...scheduledWA('2026-09-13'), isReadFuture: false, isReadPast: true }] }));
       expect(specialDone!.ratePerYear).toBe(specialScheduled!.ratePerYear);
     });
   });
@@ -357,8 +357,8 @@ describe('estimateCompletion — scheduled readings count toward pace', () => {
   it('does not double count a scheduled special reading over pseukim already read as a standard aliyah', () => {
     withToday(TODAY, () => {
       const overlapping = makeWA({ sefer: 'Genesis', chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 50, pseukim: 50, isReadFuture: true, dateRead: '2026-10-13' });
-      const without = estimateCompletion(done(), CONFIG, 0, 0, SEFER_MAP, []);
-      const withWA  = estimateCompletion(done(), CONFIG, 0, 0, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [overlapping] }));
+      const without = estimateCompletion(done(), CONFIG, undefined, SEFER_MAP, []);
+      const withWA  = estimateCompletion(done(), CONFIG, undefined, SEFER_MAP, datedSpecialReads({ ...NO_SPECIALS, weekdayAliyot: [overlapping] }));
       expect(withWA!.ratePerYear).toBe(without!.ratePerYear);
     });
   });
@@ -366,7 +366,7 @@ describe('estimateCompletion — scheduled readings count toward pace', () => {
   it('returns null when every reading in the window is still scheduled', () => {
     withToday(TODAY, () => {
       const rows = [scheduledRow('2026-10-13'), scheduledRow('2026-11-13', 4)];
-      expect(estimateCompletion(rows, CONFIG, 0, 0, SEFER_MAP, [])).toBeNull();
+      expect(estimateCompletion(rows, CONFIG, undefined, SEFER_MAP, [])).toBeNull();
     });
   });
 });
@@ -415,22 +415,19 @@ describe('remainingPseukim', () => {
   it('is standard total minus standard read when there are no special pseukim', () => {
     const r1 = makeRow({ pseukim: 100, isRead: true });
     const r2 = makeRow({ aliyah: 2, pseukim: 100 });
-    const remaining = remainingPseukim([r1, r2], { specialTotalPseukim: 0, specialReadPseukim: 0 });
+    const remaining = remainingPseukim([r1, r2], { specialTotalPseukim: 0, specialReadPseukim: 0, specialFuturePseukim: 0 });
     expect(remaining).toBe(100);
   });
 
-  it('subtracts specialReadPseukim and adds specialTotalPseukim, matching estimateCompletion.remaining', () => {
+  it('subtracts read and scheduled special pseukim and adds specialTotalPseukim, matching estimateCompletion.remaining', () => {
     const r1 = makeRow({ pseukim: 100, isRead: true, orig: '2023-01-01' });
     const r2 = makeRow({ aliyah: 2, pseukim: 100 });
-    const stats = { specialTotalPseukim: 50, specialReadPseukim: 20 };
+    const stats = { specialTotalPseukim: 50, specialReadPseukim: 20, specialFuturePseukim: 10 };
     const remaining = remainingPseukim([r1, r2], stats);
-    // (200 standard + 50 special) - (100 standard read + 20 special read) = 130
-    expect(remaining).toBe(130);
+    // (200 standard + 50 special) - (100 standard read + 20 special read + 10 special scheduled) = 120
+    expect(remaining).toBe(120);
 
-    const forecastResult = estimateCompletion(
-      [r1, r2], { lookbackYears: null, paceOverride: 200 },
-      stats.specialTotalPseukim, stats.specialReadPseukim,
-    );
+    const forecastResult = estimateCompletion([r1, r2], { lookbackYears: null, paceOverride: 200 }, stats);
     expect(forecastResult!.remaining).toBe(remaining);
   });
 
@@ -449,12 +446,12 @@ describe('remainingPseukim', () => {
     const stdFuture = makeRow({ chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 10, pseukim: 10, isRead: true, isReadFuture: true, orig: '2999-01-01' });
     const oaFuture  = makeOA({ chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 10, pseukim: 10, isRead: true, isReadFuture: true, orig: '2999-01-01' });
     const statsFuture = computeStats([stdFuture], [oaFuture], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
-    const remainingFuture = remainingPseukim([stdFuture], { specialTotalPseukim: 0, specialReadPseukim: statsFuture.specialReadPseukim + statsFuture.specialFuturePseukim });
+    const remainingFuture = remainingPseukim([stdFuture], statsFuture);
 
     const stdPast = makeRow({ chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 10, pseukim: 10, isRead: true, isReadPast: true, orig: '2020-01-01' });
     const oaPast  = makeOA({ chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 10, pseukim: 10, isRead: true, isReadPast: true, orig: '2020-01-01' });
     const statsPast = computeStats([stdPast], [oaPast], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
-    const remainingPast = remainingPseukim([stdPast], { specialTotalPseukim: 0, specialReadPseukim: statsPast.specialReadPseukim + statsPast.specialFuturePseukim });
+    const remainingPast = remainingPseukim([stdPast], statsPast);
 
     expect(remainingFuture).toBe(remainingPast);
     expect(remainingFuture).toBe(0); // fully covered either way — nothing left in this aliyah
@@ -652,8 +649,8 @@ describe('computeStats — special/occasion pseukim', () => {
     const r1 = makeRow({ isRead: true, orig: '2023-01-01', pseukim: 100 });
     const r2 = makeRow({ aliyah: 2, isRead: true, orig: '2024-01-01', pseukim: 100 });
     const oa = makeOA({ chapterStart: 3, verseStart: 1, chapterEnd: 3, verseEnd: 10, pseukim: 50, isReadPast: true, isRead: true });
-    const { specialReadPseukim, specialTotalPseukim } = computeStats([r1, r2], [oa], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
-    const result = estimateCompletion([r1, r2], { lookbackYears: null, paceOverride: 200 }, specialTotalPseukim, specialReadPseukim);
+    const stats = computeStats([r1, r2], [oa], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
+    const result = estimateCompletion([r1, r2], { lookbackYears: null, paceOverride: 200 }, stats);
     expect(result).not.toBeNull();
     expect(result!.remaining).toBe(0);
 
@@ -661,8 +658,8 @@ describe('computeStats — special/occasion pseukim', () => {
     // computeReadingRate): 200 standard + 50 special verses read, vs 200 standard alone.
     const oaRead = { ...oa, orig: '2024-06-01' };
     const config = { lookbackYears: null, paceOverride: null };
-    const paceWithout = estimateCompletion([r1, r2], config, 0, 0, SEFER_MAP, []);
-    const paceWith    = estimateCompletion([r1, r2], config, 0, 0, SEFER_MAP, datedSpecialReads({ occasionAliyot: [oaRead], weekdayAliyot: [], hosafotReadings: [] }));
+    const paceWithout = estimateCompletion([r1, r2], config, undefined, SEFER_MAP, []);
+    const paceWith    = estimateCompletion([r1, r2], config, undefined, SEFER_MAP, datedSpecialReads({ occasionAliyot: [oaRead], weekdayAliyot: [], hosafotReadings: [] }));
     expect(paceWith!.ratePerYear).toBeGreaterThan(paceWithout!.ratePerYear);
   });
 });
@@ -853,26 +850,57 @@ describe('computeRing — with sefer filter', () => {
 
 const DP_ALIYOT = [1, 2, 3, 4, 5, 6, 7];
 
+describe('combined aliyah made of several regular aliyot', () => {
+  // AB aliyah 2 = A aliyot 3, 4 and 5.
+  const aliyah = (n: number, directOrig: string, over = {}) => makeRow({ aliyah: n, directOrig, isReadPast: directOrig !== '' && directOrig < '2099', ...over });
+
+  it.each([
+    ['all three read individually',                ['2024-01-06', '2024-01-06', '2024-01-06'], '2024-01-06'],
+    ['read individually on different days',        ['2024-01-06', '2025-03-01', '2024-05-04'], '2025-03-01'],
+    ['one read individually, two in the double',   ['2024-01-06', '2025-04-05', '2025-04-05'], '2025-04-05'],
+  ])('is read: %s, dated when the last part was', (_label, dates, completed) => {
+    const rows = dates.map((d, i) => aliyah(i + 3, d));
+    expect(pairAliyahState(rows)).toEqual({ date: completed, isReadPast: true, isReadFuture: false });
+  });
+
+  // Read type is irrelevant: standalone reads count even though no counted row is a double.
+  it('does not depend on the parts having been counted as a double', () => {
+    const rows = [3, 4, 5].map(n => aliyah(n, '2024-01-06', { doubleDates: [] }));
+    expect(isAliyahRead(rows)).toBe(true);
+  });
+
+  it('is only partial while one part is unread', () => {
+    const rows = [aliyah(3, '2025-04-05', { doubleDates: ['2025-04-05'] }), aliyah(4, ''), aliyah(5, '')];
+    expect(isAliyahRead(rows)).toBe(false);
+    expect(isAliyahPartial(rows)).toBe(true);
+  });
+
+  it('is scheduled when the last part is still ahead', () => {
+    const rows = [aliyah(3, '2024-01-06'), aliyah(4, '2099-01-01'), aliyah(5, '2099-01-01')];
+    expect(pairAliyahState(rows)).toEqual({ date: '2099-01-01', isReadPast: false, isReadFuture: true });
+  });
+});
+
 describe('isAliyahRead / isAliyahPartial', () => {
-  it('is read only when a readAsDouble row is past-read', () => {
-    const rows = [makeRow({ readAsDouble: true, isReadPast: true })];
+  it('is read when every regular aliyah in it has been read', () => {
+    const rows = [makeRow({ directOrig: '2024-01-01', isReadPast: true })];
     expect(isAliyahRead(rows)).toBe(true);
     expect(isAliyahPartial(rows)).toBe(false);
   });
 
-  it('a readAsDouble row that is only scheduled (future) does not count as read', () => {
-    const rows = [makeRow({ readAsDouble: true, isReadFuture: true })];
+  it('an aliyah that is only scheduled (future) does not count as read', () => {
+    const rows = [makeRow({ directOrig: '2099-01-01', isReadFuture: true })];
     expect(isAliyahRead(rows)).toBe(false);
   });
 
   it('is partial when unread but has a past reading or partialOrig, and not fully read', () => {
-    expect(isAliyahPartial([makeRow({ isReadPast: true, readAsDouble: false })])).toBe(true);
+    expect(isAliyahPartial([makeRow({ isReadPast: true })])).toBe(true);
     expect(isAliyahPartial([makeRow({ partialOrig: '2024-01-01' })])).toBe(true);
     expect(isAliyahPartial([makeRow()])).toBe(false);
   });
 
-  it('fully read (readAsDouble + isReadPast) takes precedence over partial', () => {
-    const rows = [makeRow({ readAsDouble: true, isReadPast: true, partialOrig: '2024-01-01' })];
+  it('fully read takes precedence over partial', () => {
+    const rows = [makeRow({ directOrig: '2024-01-01', isReadPast: true, partialOrig: '2024-01-01' })];
     expect(isAliyahRead(rows)).toBe(true);
     expect(isAliyahPartial(rows)).toBe(false);
   });
@@ -881,7 +909,7 @@ describe('isAliyahRead / isAliyahPartial', () => {
 describe('countReadAliyot / computePairTotalPseukim / computePairReadPseukim', () => {
   it('counts only combined aliyot marked read, and sums pseukim across all rows in the pair', () => {
     const pairRows: Record<number, ReturnType<typeof makeRow>[]> = {
-      1: [makeRow({ combinedAliyah: 1, pseukim: 10, readAsDouble: true, isReadPast: true })],
+      1: [makeRow({ combinedAliyah: 1, pseukim: 10, directOrig: '2024-01-01', isReadPast: true })],
       2: [makeRow({ combinedAliyah: 2, pseukim: 20 })],
     };
     expect(countReadAliyot(pairRows, DP_ALIYOT)).toBe(1);
@@ -892,8 +920,8 @@ describe('countReadAliyot / computePairTotalPseukim / computePairReadPseukim', (
   it('sums pseukim across multiple rows sharing one combined aliyah (e.g. split verse ranges)', () => {
     const pairRows: Record<number, ReturnType<typeof makeRow>[]> = {
       1: [
-        makeRow({ combinedAliyah: 1, pseukim: 4, readAsDouble: true, isReadPast: true }),
-        makeRow({ combinedAliyah: 1, pseukim: 6, readAsDouble: true, isReadPast: true }),
+        makeRow({ combinedAliyah: 1, pseukim: 4, directOrig: '2024-01-01', isReadPast: true }),
+        makeRow({ combinedAliyah: 1, pseukim: 6, directOrig: '2024-01-01', isReadPast: true }),
       ],
     };
     expect(computePairTotalPseukim(pairRows, DP_ALIYOT)).toBe(10);
@@ -907,8 +935,8 @@ describe('countReadAliyot / computePairTotalPseukim / computePairReadPseukim', (
   });
 
   it('a read maftir (combined aliyah 8) never adds to the counted aliyot or pseukim', () => {
-    const seventh = { 7: [makeRow({ combinedAliyah: 7, pseukim: 11, readAsDouble: true, isReadPast: true })] };
-    const withMaftir = { ...seventh, [PAIR_MAFTIR]: [makeRow({ combinedAliyah: PAIR_MAFTIR, pseukim: 5, readAsDouble: true, isReadPast: true })] };
+    const seventh = { 7: [makeRow({ combinedAliyah: 7, pseukim: 11, directOrig: '2024-01-01', isReadPast: true })] };
+    const withMaftir = { ...seventh, [PAIR_MAFTIR]: [makeRow({ combinedAliyah: PAIR_MAFTIR, pseukim: 5, directOrig: '2024-01-01', isReadPast: true })] };
     expect(countReadAliyot(withMaftir, DP_ALIYOT)).toBe(countReadAliyot(seventh, DP_ALIYOT));
     expect(computePairTotalPseukim(withMaftir, DP_ALIYOT)).toBe(11);
     expect(computePairReadPseukim(withMaftir, DP_ALIYOT)).toBe(11);

@@ -1,5 +1,6 @@
 import { fmtDate, fmtAliyah, fmtPct } from './format.js';
 import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, SeferMeta, TipData, TipRow } from '../types/index.js';
+import { pairAliyahState } from '../compute.js';
 
 // Pure builders for the aliyah tooltip: each takes a mapped record (plus whatever lookup it needs)
 // and returns the whole TipData, so the content can be tested without a DOM. The hook in
@@ -90,7 +91,6 @@ export interface DoublePairCell {
 
 export function doublePairTip(cell: DoublePairCell, tlit: Record<string, string>): TipData {
   const { pairNameHeb, pairNameEn, combinedAliyahNum, rows, color, pairTotalPseukim } = cell;
-  const readingRows   = [...rows, ...cell.coveringRows];
   const torahPct      = rows.reduce((s, r) => s + r.pct, 0).toFixed(2);
   const aliyahPseukim = rows.reduce((s, r) => s + r.pseukim, 0);
   const first = rows[0];
@@ -104,14 +104,13 @@ export function doublePairTip(cell: DoublePairCell, tlit: Record<string, string>
     { k: 'Verses',             v: first && last ? `${first.chapterStart}:${first.verseStart}–${last.chapterEnd}:${last.verseEnd}` : '—' },
   ];
 
-  const firstRead   = readingRows.find(r => r.readAsDouble && r.isReadPast);
-  const firstFuture = readingRows.find(r => r.readAsDouble && r.isReadFuture);
-  if (firstRead)   tipRows.push(dateRow('Read', firstRead.orig));
-  if (firstFuture) tipRows.push(dateRow('Upcoming', firstFuture.orig));
-  if (!firstRead && !firstFuture) {
+  const { date, isReadPast, isReadFuture } = pairAliyahState(rows, cell.coveringRows);
+  if (isReadPast)   tipRows.push(dateRow('Read', date));
+  if (isReadFuture) tipRows.push(dateRow('Upcoming', date));
+  if (!isReadPast) {
     const partialDates = rows.flatMap(r => [r.isReadPast ? r.orig : '', r.partialOrig]).filter(Boolean);
     if (partialDates.length) tipRows.push(dateRow('Partial read', earliest(partialDates)));
-    const futurePartialDates = rows.map(r => r.futurePartialOrig).filter(Boolean);
+    const futurePartialDates = rows.flatMap(r => [r.isReadFuture && !isReadFuture ? r.orig : '', r.futurePartialOrig]).filter(Boolean);
     if (futurePartialDates.length) tipRows.push(dateRow('Scheduled Partial', earliest(futurePartialDates)));
   }
 

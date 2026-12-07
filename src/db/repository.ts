@@ -1,9 +1,9 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import * as schema from './schema.js';
-import { sefarim, parshiot, parshaPairs, aliyot, readings, occasionAliyot, specialReadings, weekdayAliyot, weekdayReadings, hosafotReadings, torahChapters } from './schema.js';
+import { sefarim, parshiot, parshaPairs, aliyot, readings, occasionAliyot, specialReadings, weekdayAliyot, weekdayReadings, hosafotReadings, torahChapters, occasions } from './schema.js';
 import { ALIYOT_SQL, READINGS_SQL, LOCATION_STATS_SQL, OCCASIONS_SQL, OCCASION_ALIYOT_SQL, SPECIAL_READINGS_SQL, WEEKDAY_ALIYOT_SQL, HOSAFOT_READINGS_SQL } from './queries.js';
-import { localDateStr } from '../utils/dates.js';
+import { localDateStr, isIsoDate } from '../utils/dates.js';
 import type { MetaResult, RawRow, ReadingRecord, LocationStat, PostReadingBody, PutReadingBody, OccasionRecord, RawOccasionAliyahRow, RawSpecialReadingRow, PostSpecialReadingBody, RawWeekdayAliyahRow, PostWeekdayReadingBody, RawHosafahRow, PostHosafahBody, PutSessionBody, SessionIds } from '../types/index.js';
 
 // The one implementation of every read and write, shared by the Express server (better-sqlite3,
@@ -94,6 +94,10 @@ function requireFields(body: object, fields: string[]): void {
   if (missing.length) throw new RepoError(400, `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} required`);
 }
 
+function requireDate(date: unknown): void {
+  if (!isIsoDate(date)) throw new RepoError(400, 'date_read must be a date written as YYYY-MM-DD');
+}
+
 // Coerces the given fields to positive integers. Prevents non-numeric input from reaching the
 // chapter/verse columns that drive the chapter*1000+verse overlap arithmetic in queries.ts and compute.ts.
 function requireInts<F extends string>(body: object, fields: F[]): Record<F, number> {
@@ -164,15 +168,19 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
     return [...new Set(found.map(r => r.aliyahId))];
   }
 
-  // Each aliyah's readings hold exactly one counted (standard/double_parsha) row, with every other
-  // read 'additional' (see postReading). Removing the counted row while re-reads remain would leave the
-  // aliyah counted as unread, so the earliest remaining read takes its place.
-  async function ensureCountedReading(aliyahIds: number[]): Promise<void> {
+  // Each aliyah's readings hold exactly one counted (standard/double_parsha) row: its earliest read.
+  // Every other read is 'additional'. ALIYOT_SQL takes the counted row's date as `orig` and the
+  // additional dates as `fut`, so if a later read were counted, an earlier past read would land in
+  // `fut` and the aliyah would show as scheduled rather than read. Run after any write that adds,
+  // removes or re-dates readings. Demotes before promoting, so at most one row is ever counted.
+  async function normalizeCountedReading(aliyahIds: number[]): Promise<void> {
     for (const aliyahId of aliyahIds) {
-      const reads = await db.select({ id: readings.id, readingType: readings.readingType, pairId: readings.pairId })
+      const [earliest, ...later] = await db.select({ id: readings.id, readingType: readings.readingType, pairId: readings.pairId })
         .from(readings).where(eq(readings.aliyahId, aliyahId)).orderBy(readings.dateRead, readings.id).all();
-      const [earliest] = reads;
-      if (!earliest || reads.some(r => r.readingType !== 'additional')) continue;
+      if (!earliest) continue;
+      const wronglyCounted = later.filter(r => r.readingType !== 'additional').map(r => r.id);
+      if (wronglyCounted.length) await db.update(readings).set({ readingType: 'additional' }).where(inArray(readings.id, wronglyCounted)).run();
+      if (earliest.readingType !== 'additional') continue;
       await db.update(readings)
         .set({ readingType: earliest.pairId == null ? 'standard' : 'double_parsha' })
         .where(eq(readings.id, earliest.id))
@@ -180,8 +188,46 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
     }
   }
 
-  // Moves kept rows to the session's date and details, turning a clash with another row on that date into a 409.
-  async function updateKept(table: ReadingTable, ids: number[], values: Record<string, unknown>): Promise<void> {
+  // Records one standard reading, then re-picks the aliyah's counted row (an earlier back-filled date
+  // takes the count). Not a transaction of its own, so putSession can call it inside its own.
+  async function insertReading(body: PostReadingBody): Promise<{ id: number; reading_type: string }> {
+    requireFields(body, ['parsha', 'aliyah', 'date_read']);
+    const { parsha, aliyah, date_read, occasion = '', location = '', pair_id, reading_type: requested } = body;
+    requireDate(date_read);
+    await assertKnown(parshaPairs, pair_id, 'pair_id');
+
+    const aliyahRow = await db.select({ id: aliyot.id })
+      .from(aliyot)
+      .innerJoin(parshiot, eq(parshiot.id, aliyot.parshaId))
+      .where(and(eq(parshiot.name, parsha), eq(aliyot.aliyah, aliyah)))
+      .get();
+    if (!aliyahRow) throw new RepoError(404, 'Aliyah not found');
+
+    // Inserted as 'additional' when the aliyah is already counted; normalizeCountedReading below then
+    // swaps the count over if this read is the earlier one.
+    const existing = await db.select({ id: readings.id })
+      .from(readings)
+      .where(and(eq(readings.aliyahId, aliyahRow.id), inArray(readings.readingType, ['standard', 'double_parsha'])))
+      .get();
+    let insertedType = 'additional';
+    if (!existing) insertedType = requested === 'double_parsha' ? 'double_parsha' : 'standard';
+
+    const id = await insertId(() => db.insert(readings).values({
+      aliyahId:    aliyahRow.id,
+      dateRead:    date_read,
+      occasion:    cleanOrNull(occasion),
+      location:    cleanOrNull(location),
+      readingType: insertedType,
+      pairId:      pair_id ?? null,
+    }).returning({ id: readings.id }).all(), 'This aliyah was already recorded on that date.');
+
+    await normalizeCountedReading([aliyahRow.id]);
+    const saved = await db.select({ readingType: readings.readingType }).from(readings).where(eq(readings.id, id)).get();
+    return { id, reading_type: saved?.readingType ?? insertedType };
+  }
+
+  // Moves rows to a new date and details, turning a clash with another row on that date into a 409.
+  async function updateRows(table: ReadingTable, ids: number[], values: Record<string, unknown>): Promise<void> {
     if (!ids.length) return;
     try {
       await db.update(table).set(values).where(inArray(table.id, ids)).run();
@@ -198,11 +244,17 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
   // Weekday and hosafot readings are edited the same way: a new date plus optional note/location.
   async function updateDatedNote(table: DatedNoteTable, id: number, body: { date_read: string; note?: string; location?: string }, label: string): Promise<void> {
     requireFields(body, ['date_read']);
+    requireDate(body.date_read);
     await assertFound(db.select({ id: table.id }).from(table).where(eq(table.id, id)).get(), label);
-    await db.update(table)
-      .set({ dateRead: body.date_read, note: cleanOrNull(body.note), location: cleanOrNull(body.location) })
-      .where(eq(table.id, id))
-      .run();
+    await updateRows(table, [id], { dateRead: body.date_read, note: cleanOrNull(body.note), location: cleanOrNull(body.location) });
+  }
+
+  // 400s a reference to a row that doesn't exist, which SQLite would otherwise report as a 500.
+  // An absent (null/undefined) optional reference is fine.
+  async function assertKnown(table: typeof parshiot | typeof parshaPairs | typeof occasions, id: number | null | undefined, field: string): Promise<void> {
+    if (id == null) return;
+    const found = await db.select({ id: table.id }).from(table).where(eq(table.id, id)).get();
+    if (!found) throw new RepoError(400, `Unknown ${field}`);
   }
 
   const rows = <T>(sql: string, params: Array<string | number | null> = []) => queryRows(sql, params) as Promise<T[]>;
@@ -249,36 +301,9 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
 
     // ── standard readings ───────────────────────────────────────────────────
 
-    async postReading(body: PostReadingBody): Promise<{ id: number; reading_type: string }> {
-      requireFields(body, ['parsha', 'aliyah', 'date_read']);
-      const { parsha, aliyah, date_read, occasion = '', location = '', pair_id, reading_type: requested } = body;
-
-      const aliyahRow = await db.select({ id: aliyot.id })
-        .from(aliyot)
-        .innerJoin(parshiot, eq(parshiot.id, aliyot.parshaId))
-        .where(and(eq(parshiot.name, parsha), eq(aliyot.aliyah, aliyah)))
-        .get();
-      if (!aliyahRow) throw new RepoError(404, 'Aliyah not found');
-
-      // A second recording of an aliyah that already has a standard/double_parsha one is 'additional',
-      // so each aliyah is counted once toward completion.
-      const existing = await db.select({ id: readings.id })
-        .from(readings)
-        .where(and(eq(readings.aliyahId, aliyahRow.id), inArray(readings.readingType, ['standard', 'double_parsha'])))
-        .get();
-      let reading_type = 'additional';
-      if (!existing) reading_type = requested === 'double_parsha' ? 'double_parsha' : 'standard';
-
-      const id = await insertId(() => db.insert(readings).values({
-        aliyahId:    aliyahRow.id,
-        dateRead:    date_read,
-        occasion:    cleanOrNull(occasion),
-        location:    cleanOrNull(location),
-        readingType: reading_type,
-        pairId:      pair_id ?? null,
-      }).returning({ id: readings.id }).all(), 'This aliyah was already recorded on that date.');
-      return { id, reading_type };
-    },
+    // Each aliyah is counted once toward completion: its earliest read is standard/double_parsha and
+    // every other read is 'additional' (see normalizeCountedReading).
+    postReading: (body: PostReadingBody) => transact(() => insertReading(body)),
 
     async putReading(id: number, { occasion = '', location = '' }: PutReadingBody): Promise<{ id: number }> {
       await assertFound(db.select({ id: readings.id }).from(readings).where(eq(readings.id, id)).get(), 'Reading');
@@ -289,11 +314,11 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
       return { id };
     },
 
-    // Deleting an aliyah's counted read hands its place to the earliest re-read (see ensureCountedReading).
+    // Deleting an aliyah's counted read hands its place to the earliest re-read (see normalizeCountedReading).
     deleteReading: (id: number) => transact(async () => {
       const aliyahIds = await aliyahIdsOf([id]);
       await removeById(readings, id, 'Reading');
-      await ensureCountedReading(aliyahIds);
+      await normalizeCountedReading(aliyahIds);
     }),
 
     // ── special (occasion) readings ─────────────────────────────────────────
@@ -301,6 +326,7 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
     async postSpecialReading(body: PostSpecialReadingBody): Promise<{ id: number }> {
       requireFields(body, ['occasion_aliyah_id', 'date_read']);
       const { occasion_aliyah_id, date_read, note = '', location = '' } = body;
+      requireDate(date_read);
       await assertFound(db.select({ id: occasionAliyot.id }).from(occasionAliyot).where(eq(occasionAliyot.id, occasion_aliyah_id)).get(), 'Occasion aliyah');
 
       const id = await insertId(() => db.insert(specialReadings).values({
@@ -319,6 +345,7 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
     async postWeekdayReading(body: PostWeekdayReadingBody): Promise<{ id: number }> {
       requireFields(body, ['weekday_aliyah_id', 'date_read']);
       const { weekday_aliyah_id, date_read, note = '', location = '' } = body;
+      requireDate(date_read);
       await assertFound(db.select({ id: weekdayAliyot.id }).from(weekdayAliyot).where(eq(weekdayAliyot.id, weekday_aliyah_id)).get(), 'Weekday aliyah');
 
       const id = await insertId(() => db.insert(weekdayReadings).values({
@@ -344,6 +371,12 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
         sefer, parsha_id_1 = null, parsha_id_2 = null, occasion_id = null,
         is_double_parsha = 0, date_read, note = '', location = '',
       } = body;
+      requireDate(date_read);
+      const knownSefer = await db.select({ id: sefarim.id }).from(sefarim).where(eq(sefarim.name, sefer)).get();
+      if (!knownSefer) throw new RepoError(400, 'Unknown sefer');
+      await assertKnown(parshiot,  parsha_id_1, 'parsha_id_1');
+      await assertKnown(parshiot,  parsha_id_2, 'parsha_id_2');
+      await assertKnown(occasions, occasion_id, 'occasion_id');
 
       const id = await insertId(() => db.insert(hosafotReadings).values({
         sefer,
@@ -375,6 +408,7 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
     async putSession(body: PutSessionBody): Promise<void> {
       requireFields(body, ['date_read']);
       const { date_read, occasion, location } = body;
+      requireDate(date_read);
       const adds = { readings: body.readings?.add ?? [], special: body.special?.add ?? [], weekday: body.weekday?.add ?? [], hosafot: [] };
       const keep   = sessionIdsBy(k => body[k]?.keep   ?? []);
       const remove = sessionIdsBy(k => body[k]?.remove ?? []);
@@ -395,10 +429,11 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
 
         // Remove first, so a kept or added row may take the date a removed one held.
         await removeSessionRows(remove);
-        for (const { key, table } of SESSION_TABLES) await updateKept(table, keep[key], key === 'readings' ? readingCols : noteCols);
-        await ensureCountedReading(touchedAliyot);
+        for (const { key, table } of SESSION_TABLES) await updateRows(table, keep[key], key === 'readings' ? readingCols : noteCols);
+        // Kept rows may have moved past (or before) another read of the same aliyah.
+        await normalizeCountedReading(touchedAliyot);
 
-        for (const a of adds.readings) await repo.postReading({ ...a, date_read, ...given });
+        for (const a of adds.readings) await insertReading({ ...a, date_read, ...given });
         for (const a of adds.special)  await repo.postSpecialReading({ ...a, date_read, ...asNote });
         for (const a of adds.weekday)  await repo.postWeekdayReading({ ...a, date_read, ...asNote });
       });
@@ -412,7 +447,7 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
         await assertSessionRowsFound(all);
         const touchedAliyot = await aliyahIdsOf(all.readings);
         await removeSessionRows(all);
-        await ensureCountedReading(touchedAliyot);
+        await normalizeCountedReading(touchedAliyot);
       });
     },
   };

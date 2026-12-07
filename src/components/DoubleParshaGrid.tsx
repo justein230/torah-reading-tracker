@@ -6,7 +6,7 @@ import { GridLegend } from './GridLegend.js';
 import { SeferSection } from './shared/SeferSection.js';
 import { ParshaRow } from './shared/ParshaRow.js';
 import { aliyahCellStyle, aliyahState, fmtPct, groupBy } from '../utils/format.js';
-import { isAliyahRead, isAliyahPartial, isAliyahFuturePartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, PAIR_MAFTIR } from '../compute.js';
+import { pairAliyahState, isAliyahPartial, isAliyahFuturePartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, PAIR_MAFTIR } from '../compute.js';
 import type { DoublePairCell } from '../utils/tooltipRows.js';
 import type { MappedRow, ParshaPair } from '../types/index.js';
 import './Grid.css';
@@ -24,10 +24,8 @@ interface DoubleCellProps {
 
 function DoubleCell({ cell, showDoublePairTip, handlers }: DoubleCellProps) {
   const { rows, color } = cell;
-  const readingRows  = [...rows, ...cell.coveringRows];
-  const isReadPast   = isAliyahRead(readingRows);
-  const isReadFuture = !isReadPast && readingRows.some(r => r.readAsDouble && r.isReadFuture);
-  const hasReread    = isReadPast && readingRows.some(r => r.readAsDouble && r.hasFuture);
+  const { isReadPast, isReadFuture } = pairAliyahState(rows, cell.coveringRows);
+  const hasReread = isReadPast && [...rows, ...cell.coveringRows].some(r => r.hasFuture);
 
   const state = aliyahState({ isReadPast, isReadFuture, partialOrig: isAliyahPartial(rows), futurePartialOrig: isAliyahFuturePartial(rows) });
   const { bg, border, dashed } = aliyahCellStyle(state, color);

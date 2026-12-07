@@ -4,7 +4,7 @@ import { Box, Modal, ActionIcon, Group, Button } from '@mantine/core';
 import { useApp } from '../context/AppContext.js';
 import { groupBy } from '../utils/format.js';
 import { ReadingMeta } from './shared/ReadingMeta.js';
-import { TODAY_STR } from '../api.js';
+import { useToday } from '../hooks/useToday.js';
 import { EmptyState } from './shared/EmptyState.js';
 import { CollapsibleRow } from './shared/CollapsibleRow.js';
 import { ReadingRow } from './shared/ReadingRow.js';
@@ -291,6 +291,7 @@ function editDeleteIcons(onEdit: () => void, onDelete: () => void): React.ReactN
 export default function ReadingLog() {
   const { allRows, SEFER_MAP, filters, specialReadings, weekdayAliyot, occasionAliyot, hosafotReadings, stats, setWhatIfOpen } = useApp();
   const crud = useReadingCrud();
+  const today = useToday();
 
   const readings = [
     ...collectReadings(allRows, filters),
@@ -373,10 +374,10 @@ export default function ReadingLog() {
   const combinedActions = crud.canWrite ? combinedActionsFor : undefined;
   const sessionActions: SessionActionsFor | undefined = crud.canWrite ? sessionActionsFor : undefined;
 
-  const upcoming = readings.filter(r => r.displayDate > TODAY_STR)
-    .sort((a, b) => new Date(a.displayDate).getTime() - new Date(b.displayDate).getTime());
-  const past = readings.filter(r => r.displayDate <= TODAY_STR)
-    .sort((a, b) => new Date(b.displayDate).getTime() - new Date(a.displayDate).getTime());
+  const upcoming = readings.filter(r => r.displayDate > today)
+    .sort((a, b) => a.displayDate.localeCompare(b.displayDate));
+  const past = readings.filter(r => r.displayDate <= today)
+    .sort((a, b) => b.displayDate.localeCompare(a.displayDate));
 
   const byYearPast     = groupReadingsByYear(past);
   const byYearUpcoming = groupReadingsByYear(upcoming);

@@ -41,7 +41,7 @@ const firstId = async (url: string): Promise<number> => (await agent.get(url)).b
 
 const STANDARD = { parsha: 'בראשית', aliyah: 1, date_read: '2024-01-01' };
 const HOSAFAH = {
-  sefer: 'בְּרֵאשִׁית', chapter_start: 1, verse_start: 1, chapter_end: 1, verse_end: 5,
+  sefer: 'בראשית', chapter_start: 1, verse_start: 1, chapter_end: 1, verse_end: 5,
   pseukim: 5, date_read: '2024-01-01',
 };
 
@@ -233,12 +233,17 @@ describe('requests with no body', () => {
 
 describe('unhandled route errors', () => {
   it('responds with a generic 500 and no stack trace', async () => {
-    // date_read is not a type better-sqlite3 can bind (string/number/bigint/buffer/null),
-    // so the insert throws a non-unique-constraint error that reaches the error middleware.
-    const res = await agent.post('/api/readings').send({ ...STANDARD, date_read: { not: 'a string' } });
-    expect(res.status).toBe(500);
-    expect(res.body).toEqual({ detail: 'Internal error' });
-    expect(res.text).not.toMatch(/at .*\(.*:\d+:\d+\)/); // no stack frame leaked
+    // With its table gone the query throws something that is not a RepoError, which reaches the
+    // error middleware.
+    db.prepare('ALTER TABLE readings RENAME TO readings_hidden').run();
+    try {
+      const res = await agent.post('/api/readings').send(STANDARD);
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ detail: 'Internal error' });
+      expect(res.text).not.toMatch(/at .*\(.*:\d+:\d+\)/); // no stack frame leaked
+    } finally {
+      db.prepare('ALTER TABLE readings_hidden RENAME TO readings').run();
+    }
   });
 });
 

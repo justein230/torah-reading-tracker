@@ -3,8 +3,7 @@
  * Covers the failure contract of GET /api/hebcal.
  *
  * This lives in its own file (and on its own DB) because server.ts memoises the schedule
- * in a module-level `_schedule`: the first successful request would make every later one
- * a cache hit, so the error path is only reachable on a freshly-imported module.
+ * for the day: the first successful request would make every later one a cache hit, so the error path is only reachable on a freshly-imported module.
  */
 
 import { afterAll, describe, it, expect, vi } from 'vitest';

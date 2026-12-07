@@ -8,6 +8,9 @@ import { STEPS } from '../helpers/migrations';
 // aliyah 8, and turns a standalone maftir reading on a date its pair was read as a double into
 // part of that double reading.
 
+// Stops at 0008, so later migrations don't act on these rows.
+const THROUGH_STEP = STEPS.slice(0, STEPS.findIndex(s => s.name === '0008_double_parsha_maftir') + 1);
+
 function dbBeforeStep(): InstanceType<typeof Database> {
   const rawDb = new Database(':memory:');
   rawDb.pragma('foreign_keys = OFF');
@@ -18,7 +21,7 @@ function dbBeforeStep(): InstanceType<typeof Database> {
 describe('0008 double-parsha maftir', () => {
   it('maps only each pair\'s second-parsha maftir, which lies inside combined aliyah 7', () => {
     const rawDb = dbBeforeStep();
-    migrateDatabase(rawDb, STEPS);
+    migrateDatabase(rawDb, THROUGH_STEP);
     expect(rawDb.prepare(`
       SELECT m.parsha_id, m.pair_id, m.combined_aliyah FROM aliyot m WHERE m.aliyah = 8 AND m.pair_id IS NOT NULL ORDER BY m.parsha_id
     `).all()).toEqual(
@@ -43,7 +46,7 @@ describe('0008 double-parsha maftir', () => {
     const standalone = insert.run(aliyahId(23, 8), '2024-03-16', 'standard', null).lastInsertRowid;  // no double that day
     const otherPair  = insert.run(aliyahId(28, 8), '2025-03-22', 'standard', null).lastInsertRowid;  // Metzora, not that pair
 
-    migrateDatabase(rawDb, STEPS);
+    migrateDatabase(rawDb, THROUGH_STEP);
     const typeOf = rawDb.prepare('SELECT reading_type, pair_id FROM readings WHERE id = ?');
     expect(typeOf.get(onDouble)).toEqual({ reading_type: 'double_parsha', pair_id: 1 });
     expect(typeOf.get(standalone)).toEqual({ reading_type: 'standard', pair_id: null });

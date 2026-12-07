@@ -223,7 +223,7 @@ describe('ReadingLog — holiday & weekday readings', () => {
 describe('ReadingLog — double parsha grouping', () => {
   const dpRow = (aliyah: number, pseukim: number, pct: number) => makeRow({
     sefer: MOCK_SEFER, parsha: MOCK_PARSHA,
-    pairName: 'תזריע-מצורע', pairNameEn: 'Tazria-Metzora', combinedAliyah: 1, readAsDouble: true,
+    pairName: 'תזריע-מצורע', pairNameEn: 'Tazria-Metzora', combinedAliyah: 1, doubleDates: ['2024-04-13'],
     aliyah, pseukim, pct, isRead: true, orig: '2024-04-13', directOrig: '2024-04-13', yearRead: 2024,
   });
 
@@ -239,12 +239,12 @@ describe('ReadingLog — double parsha grouping', () => {
     expect(container.textContent).toContain('Tazria-Metzora');
   });
 
-  it('does NOT collapse a pairable parsha read standalone (readAsDouble false)', () => {
+  it('does NOT collapse a pairable parsha read standalone', () => {
     // Two aliyot of Balak (a Chukat-Balak pair member) read standalone: each carries pair metadata
-    // but readAsDouble is false, so they stay as ordinary same-day rows, not a combined card.
+    // but no double date, so they stay as ordinary same-day rows, not a combined card.
     const balak = (aliyah: number, pseukim: number) => makeRow({
       sefer: MOCK_SEFER, parsha: MOCK_PARSHA,
-      pairName: 'חוקת-בלק', pairNameEn: 'Chukat-Balak', combinedAliyah: 5, readAsDouble: false,
+      pairName: 'חוקת-בלק', pairNameEn: 'Chukat-Balak', combinedAliyah: 5, doubleDates: [],
       aliyah, pseukim, pct: 1, isRead: true, orig: '2026-07-04', directOrig: '2026-07-04', yearRead: 2026,
     });
     (useApp as Mock).mockReturnValue(makeCtx({ allRows: [balak(1, 10), balak(2, 20)], hosafotReadings: [] }));
@@ -314,7 +314,7 @@ describe('ReadingLog — CRUD surface', () => {
   it('edits a double parsha’s combined aliyah whole, from the card, with no controls on its components', async () => {
     const dpRow = (aliyah: number) => makeRow({
       sefer: MOCK_SEFER, parsha: MOCK_PARSHA,
-      pairName: 'תזריע-מצורע', pairNameEn: 'Tazria-Metzora', combinedAliyah: 1, readAsDouble: true,
+      pairName: 'תזריע-מצורע', pairNameEn: 'Tazria-Metzora', combinedAliyah: 1, doubleDates: ['2024-04-13'],
       aliyah, pseukim: 10, pct: 1, isRead: true, orig: '2024-04-13', directOrig: '2024-04-13', yearRead: 2024,
     });
     const readingsById = new Map([
@@ -343,7 +343,7 @@ describe('ReadingLog — CRUD surface', () => {
   it('gives no controls to a combined aliyah whose rows aren’t all recorded (a projected re-read)', () => {
     const dpRow = (aliyah: number) => makeRow({
       sefer: MOCK_SEFER, parsha: MOCK_PARSHA,
-      pairName: 'תזריע-מצורע', pairNameEn: 'Tazria-Metzora', combinedAliyah: 1, readAsDouble: true,
+      pairName: 'תזריע-מצורע', pairNameEn: 'Tazria-Metzora', combinedAliyah: 1, doubleDates: ['2024-04-13'],
       aliyah, pseukim: 10, pct: 1, isRead: true, orig: '2024-04-13', directOrig: '2024-04-13', yearRead: 2024,
     });
     const readingsById = new Map([[readingKey(MOCK_PARSHA, 1, '2024-04-13'), { ...RECORD, id: 1, aliyah: 1, date_read: '2024-04-13' }]]);

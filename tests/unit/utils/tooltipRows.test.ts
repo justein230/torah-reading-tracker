@@ -11,7 +11,7 @@ const row = (over: Partial<MappedRow> = {}): MappedRow => ({
   sefer: 'בראשית', parsha: 'נח', aliyah: 3, pairName: '', pairNameEn: '', combinedAliyah: null,
   pseukim: 20, pct: 1.25, parshaPct: 10,
   chapterStart: 1, verseStart: 1, chapterEnd: 2, verseEnd: 5,
-  orig: '2024-01-01', directOrig: '2024-01-01', readAsDouble: false, partialOrig: '', futurePartialOrig: '',
+  orig: '2024-01-01', directOrig: '2024-01-01', doubleDates: [], partialOrig: '', futurePartialOrig: '',
   isCoveredPast: false, futDates: [], isRead: true, isReadPast: true, isReadFuture: false, hasFuture: false,
   isFuture: false, isReread: false, yearRead: 2024, futureYear: null, allYears: [2024],
   occasion: '', location: '', rereadCount: 0, ...over,
@@ -140,16 +140,23 @@ describe('doublePairTip', () => {
     expect(value(tip, 'Verses')).toBe('—');
   });
 
-  it('reports Read / Upcoming only from rows read as a double', () => {
-    const tip = build([row({ readAsDouble: true }), row({ readAsDouble: true, isReadPast: false, isReadFuture: true, orig: '2026-01-01' })]);
-    expect(keys(tip)).toEqual(expect.arrayContaining(['Read', 'Upcoming']));
+  it('reports Read, dated when the last part was read, once every part has been', () => {
+    const tip = build([row({ directOrig: '2024-01-01' }), row({ directOrig: '2025-02-01' })]);
+    expect(value(tip, 'Read')).toBe(fmtDate('2025-02-01'));
     expect(keys(tip)).not.toContain('Partial read');
+  });
+
+  it('reports Upcoming (and what is already read) while the last part is scheduled', () => {
+    const tip = build([row({}), row({ isReadPast: false, isReadFuture: true, orig: '2099-01-01', directOrig: '2099-01-01' })]);
+    expect(value(tip, 'Upcoming')).toBe(fmtDate('2099-01-01'));
+    expect(value(tip, 'Partial read')).toBe(fmtDate('2024-01-01'));
+    expect(keys(tip)).not.toContain('Read');
   });
 
   it('otherwise shows the earliest partial and scheduled-partial dates', () => {
     const tip = build([
-      row({ readAsDouble: false, orig: '2023-06-01', partialOrig: '2022-01-01', futurePartialOrig: '2027-01-01' }),
-      row({ readAsDouble: false, isReadPast: false, orig: '', partialOrig: '', futurePartialOrig: '2026-01-01' }),
+      row({ orig: '2023-06-01', directOrig: '2023-06-01', partialOrig: '2022-01-01', futurePartialOrig: '2027-01-01' }),
+      row({ isReadPast: false, orig: '', directOrig: '', partialOrig: '', futurePartialOrig: '2026-01-01' }),
     ]);
     expect(value(tip, 'Partial read')).toBe(fmtDate('2022-01-01'));
     expect(value(tip, 'Scheduled Partial')).toBe(fmtDate('2026-01-01'));
@@ -162,8 +169,8 @@ describe('doublePairTip', () => {
   });
 
   it('takes the Read / Upcoming date from covering rows, e.g. combined aliyah 7 for the maftir', () => {
-    const maftir  = [row({ aliyah: 8, readAsDouble: false, isReadPast: false, orig: '' })];
-    const read7   = [row({ aliyah: 7, readAsDouble: true, orig: '2024-03-16' })];
+    const maftir  = [row({ aliyah: 8, isReadPast: false, orig: '', directOrig: '' })];
+    const read7   = [row({ aliyah: 7, orig: '2024-03-16', directOrig: '2024-03-16' })];
     const tip = build(maftir, 40, 8, read7);
     expect(value(tip, 'Read')).toBe(fmtDate('2024-03-16'));
     expect(keys(tip)).not.toContain('Partial read');

@@ -1,10 +1,9 @@
 import type { RawRow, MappedRow, RawOccasionAliyahRow, MappedOccasionAliyah, RawSpecialReadingRow, SpecialReadingRecord, RawWeekdayAliyahRow, MappedWeekdayAliyah, RawHosafahRow, MappedHosafah } from './types/index.js';
 
-import { localDateStr } from './utils/dates.js';
+import { localDateStr, yearOf } from './utils/dates.js';
 
+// Called fresh by every mapper. Components that render by date use the useToday() hook instead.
 export const getTodayStr = (): string => localDateStr();
-// Static snapshot used by components; mapRow calls getTodayStr() for fresh evaluation.
-export const TODAY_STR = getTodayStr();
 
 // Shared date arithmetic behind isRead/isReadPast/isReadFuture — every mapper below derives
 // these three the same way from a single date string; only hasFuture varies per record kind
@@ -29,15 +28,15 @@ export function deriveReadState(date: string, today: string): { isRead: boolean;
 export function mapRow(r: RawRow): MappedRow {
   const orig        = r.orig || '';
   const directOrig  = r.direct_orig || '';
-  const readAsDouble = r.read_type === 'double_parsha';
+  const doubleDates = r.double_dates ? r.double_dates.split(',') : [];
   const partialOrig = '';
   const futurePartialOrig = '';
   const futDates  = r.fut ? r.fut.split(',') : [];
   const today        = getTodayStr();
   const { isRead, isReadPast, isReadFuture } = deriveReadState(orig, today);
   const hasFuture    = futDates.length > 0;
-  const yearRead     = isRead    ? Number(orig.slice(0, 4))                              : null;
-  const futureYear   = hasFuture ? Number((futDates[0] as string).slice(0, 4))           : null;
+  const yearRead     = isRead    ? yearOf(orig)                  : null;
+  const futureYear   = hasFuture ? yearOf(futDates[0] as string) : null;
   const allYears     = [...new Set([yearRead, futureYear].filter((y): y is number => y !== null))];
   return {
     sefer: r.sefer, parsha: r.parsha, aliyah: r.aliyah,
@@ -45,7 +44,7 @@ export function mapRow(r: RawRow): MappedRow {
     pseukim: r.pseukim,
     chapterStart: r.chapter_start ?? -1, verseStart: r.verse_start ?? -1,
     chapterEnd: r.chapter_end ?? -1,     verseEnd: r.verse_end ?? -1,
-    orig, directOrig, readAsDouble, partialOrig, futurePartialOrig, isCoveredPast: false, futDates, isRead, isReadPast, isReadFuture, hasFuture,
+    orig, directOrig, doubleDates, partialOrig, futurePartialOrig, isCoveredPast: false, futDates, isRead, isReadPast, isReadFuture, hasFuture,
     isFuture: isReadFuture, /* alias for isReadFuture; consistent with isFuture on calendar/log entries */
     isReread: false,        /* base rows are never re-reads; synthetic calendar/log entries override this */
     yearRead, futureYear, allYears,

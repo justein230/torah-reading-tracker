@@ -2,7 +2,7 @@
 
 import { beforeAll, describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
-import { createDb, createServerTransact } from '../../src/db/drizzle-server';
+import { createDb } from '../../src/db/drizzle-server';
 import { initDb } from '../../src/db/init';
 import { createRepository } from '../../src/db/repository';
 import { loadDemoReference, writeDemoPlan } from '../../src/db/demoSeed';
@@ -33,7 +33,7 @@ function migratedDb() {
   initDb(raw, MIGRATIONS_DIR);
   raw.pragma('foreign_keys = ON');
   const db = createDb(raw);
-  return { raw, db, repo: createRepository(db, async (sql, params = []) => raw.prepare(sql).all(...params), createServerTransact(() => raw)) };
+  return { raw, db, repo: createRepository(db, async (sql, params = []) => raw.prepare(sql).all(...params), work => work()) };
 }
 
 let ref: DemoReference;

@@ -116,7 +116,7 @@ export function sortParshas(parshas: ParshaRow[], sortMode: string): ParshaRow[]
       if (!a.lastDate && !b.lastDate) return 0;
       if (!a.lastDate) return 1;
       if (!b.lastDate) return -1;
-      return new Date(b.lastDate).getTime() - new Date(a.lastDate).getTime();
+      return b.lastDate.localeCompare(a.lastDate);
     });
   }
   return parshas;

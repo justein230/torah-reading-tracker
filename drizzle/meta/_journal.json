@@ -64,6 +64,13 @@
       "when": 1795907001382,
       "tag": "0008_double_parsha_maftir",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796625161349,
+      "tag": "0009_one_counted_reading",
+      "breakpoints": true
     }
   ]
 }

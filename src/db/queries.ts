@@ -79,12 +79,15 @@ export const ALIYOT_SQL = `
       -- NOTE: holiday-coverage branches are deliberately excluded — an aliyah read only
       -- because a holiday's sub-aliyot covered it was not read in its standard division.
       '') AS direct_orig,
-    -- reading_type of the direct reading: distinguishes an aliyah actually read as part of a
-    -- double parsha from one read standalone in a regular year (pair membership alone is not
-    -- enough — Balak's aliyot carry pair metadata even when read on their own).
-    (SELECT reading_type FROM readings
-     WHERE aliyah_id = a.id AND reading_type IN ('standard', 'double_parsha')
-     ORDER BY date_read LIMIT 1) AS read_type,
+    -- every date this aliyah was read as part of a double parsha, counted or re-read (a re-read
+    -- keeps its pair_id). Pair membership alone is not enough: Balak's aliyot carry pair metadata
+    -- even when read on their own.
+    COALESCE(
+      (SELECT GROUP_CONCAT(date_read, ',') FROM (
+        SELECT date_read FROM readings
+        WHERE aliyah_id = a.id AND (reading_type = 'double_parsha' OR pair_id IS NOT NULL)
+        ORDER BY date_read
+      )), '') AS double_dates,
     COALESCE(
       (SELECT GROUP_CONCAT(date_read, ',') FROM (
         SELECT date_read FROM readings

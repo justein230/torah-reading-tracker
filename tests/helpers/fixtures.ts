@@ -17,7 +17,7 @@ export function makeRow(overrides: Partial<MappedRow> = {}): MappedRow {
     chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 10,
     isRead: false, isReadPast: false, isReadFuture: false, isFuture: false,
     isReread: false, hasFuture: false, yearRead: null, futureYear: null, allYears: [],
-    orig: '', directOrig: '', readAsDouble: false, partialOrig: '', futurePartialOrig: '', isCoveredPast: false, futDates: [], occasion: '', location: '', rereadCount: 0,
+    orig: '', directOrig: '', doubleDates: [], partialOrig: '', futurePartialOrig: '', isCoveredPast: false, futDates: [], occasion: '', location: '', rereadCount: 0,
     ...overrides,
   };
   // A genuinely-read standard aliyah has directOrig === orig; default to that unless a test

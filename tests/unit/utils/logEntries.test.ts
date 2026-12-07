@@ -9,6 +9,24 @@ import type { Filters, Stats } from '../../../src/types/index.js';
 const FILTERS: Filters = { sefarim: [], years: [], includeFutureDates: false, pctMode: 'pseukim', showHolidayRing: false, showWeekdayRing: false };
 const STATS = { totalPseukim: 100 } as Stats;
 
+// A3 is one regular aliyah of a double parsha: how it was read can differ from one date to the next.
+describe('collectReadings — double parsha is decided per date', () => {
+  const withRereads = { ...FILTERS, includeFutureDates: true };
+  const row = (doubleDates: string[]) => makeRow({
+    isRead: true, orig: '2024-01-06', yearRead: 2024, hasFuture: true, futDates: ['2025-04-05'], doubleDates,
+  });
+  const asDoubleByDate = (doubleDates: string[]) =>
+    collectReadings([row(doubleDates)], withRereads).map(e => [e.displayDate, e.readAsDouble]);
+
+  it('individually first, then as the double: only the re-read is a double', () => {
+    expect(asDoubleByDate(['2025-04-05'])).toEqual([['2024-01-06', false], ['2025-04-05', true]]);
+  });
+
+  it('as the double first, then individually: only the first read is a double', () => {
+    expect(asDoubleByDate(['2024-01-06'])).toEqual([['2024-01-06', true], ['2025-04-05', false]]);
+  });
+});
+
 describe('collectReadings — holiday-derived suppression', () => {
   it('keeps a genuinely-read standard aliyah (directOrig set)', () => {
     const row = makeRow({ isRead: true, orig: '2024-03-01', directOrig: '2024-03-01', yearRead: 2024 });

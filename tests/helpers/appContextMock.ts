@@ -18,7 +18,7 @@ const baseRow: MappedRow = {
   chapterStart: -1, verseStart: -1, chapterEnd: -1, verseEnd: -1,
   orig: '2024-01-01',
   directOrig: '2024-01-01',
-  readAsDouble: false,
+  doubleDates: [],
   partialOrig: '',
   futurePartialOrig: '',
   isCoveredPast: false,

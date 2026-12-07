@@ -29,7 +29,7 @@ export interface RawRow {
   verse_end?: number;
   orig?: string;
   direct_orig?: string;
-  read_type?: string | null;
+  double_dates?: string | null;
   fut?: string;
   occasion?: string;
   location?: string;
@@ -53,7 +53,8 @@ export interface MappedRow {
   verseEnd: number;
   orig: string;
   directOrig: string;
-  readAsDouble: boolean;
+  /** Dates this aliyah was read as part of a double parsha. */
+  doubleDates: string[];
   partialOrig: string;
   futurePartialOrig: string;
   isCoveredPast: boolean;

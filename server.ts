@@ -20,7 +20,7 @@ import { stampAppVersion } from './src/utils/backup-server.js';
 import { buildCalendarFeed } from './src/utils/calendar-feed.js';
 import { errText } from './src/utils/errText.js';
 import { parseTrustProxy } from './src/utils/trustProxy.js';
-import { localDateStr } from './src/utils/dates.js';
+import { memoizeByDay } from './src/utils/memoizeByDay.js';
 import { createLogger, createHttpLogger, allLogFiles } from './src/utils/logger-server.js';
 
 if (process.env.SERVICE_MODE !== 'prod') {
@@ -161,7 +161,7 @@ function hasValidSession(req: express.Request): boolean {
   if (!token) return false;
   const row = db.select({ id: authSessions.id })
     .from(authSessions)
-    .where(and(eq(authSessions.tokenHash, hashSessionToken(token)), sql`${authSessions.expiresAt} > datetime('now')`))
+    .where(and(eq(authSessions.tokenHash, hashSessionToken(token)), sql`julianday(${authSessions.expiresAt}) > julianday('now')`))
     .get();
   return !!row;
 }
@@ -215,6 +215,7 @@ app.post('/api/auth/login', loginLimiter, (req, res) => {
   }
   const token = generateSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000).toISOString();
+  db.delete(authSessions).where(sql`julianday(${authSessions.expiresAt}) <= julianday('now')`).run();
   db.insert(authSessions).values({ tokenHash: hashSessionToken(token), expiresAt }).run();
   res.setHeader('Set-Cookie', serializeSessionCookie(token, SESSION_MAX_AGE_SECONDS, COOKIE_SECURE));
   res.json({ success: true });
@@ -258,25 +259,19 @@ app.post('/api/auth/change-password', changePasswordLimiter, privateOnly, (req, 
 // from the Hebcal.com REST API — CC BY 4.0). The cache runs through SEDRA_YEARS[1], so
 // a live call is only needed once "today" is within a year of that end.
 
-let _schedule: Schedule | null = null;
-
-async function getSchedule(): Promise<Schedule> {
-  if (_schedule) return _schedule;
-
-  _schedule = await buildSchedule({
-    parshaNames: new Set(
-      db.select({ name_en: parshiot.nameEn }).from(parshiot).all().map(r => r.name_en)
-    ),
-    today:        localDateStr(),
-    cache:        SEDRA_CACHE,
-    cacheEndYear: SEDRA_YEARS[1],
-    fetchLive:    fetchLiveHebcalItems,
-  });
-  return _schedule;
-}
+// Rebuilt once a day: "upcoming" is relative to today, and the server may run for months.
+const getSchedule = memoizeByDay<Schedule>(async today => buildSchedule({
+  parshaNames: new Set(
+    db.select({ name_en: parshiot.nameEn }).from(parshiot).all().map(r => r.name_en)
+  ),
+  today,
+  cache:        SEDRA_CACHE,
+  cacheEndYear: SEDRA_YEARS[1],
+  fetchLive:    fetchLiveHebcalItems,
+}));
 
 // Holiday dates are cache-only (HOLIDAY_YEARS), so unlike the schedule they need no live extend.
-// Memoised like _schedule: the occasions table is static reference data.
+// Memoised for the life of the process: the occasions table is static reference data.
 let _holidayDates: HolidayDates | null = null;
 
 function getHolidayDates(): HolidayDates {

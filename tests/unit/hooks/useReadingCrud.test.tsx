@@ -157,7 +157,7 @@ const BASE_PAIR_ROW: MappedRow = {
   sefer: MOCK_SEFER, parsha: MOCK_PARSHA, aliyah: 1,
   pairName: 'ויקהל־פקודי', pairNameEn: 'Vayakhel-Pekudei', combinedAliyah: 1,
   pseukim: 5, pct: 0, chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 5,
-  orig: '', directOrig: '', readAsDouble: true, partialOrig: '', futurePartialOrig: '', isCoveredPast: false, futDates: [],
+  orig: '', directOrig: '', doubleDates: [], partialOrig: '', futurePartialOrig: '', isCoveredPast: false, futDates: [],
   isRead: false, isReadPast: false, isReadFuture: false, hasFuture: false, isFuture: false,
   isReread: false, yearRead: null, futureYear: null, allYears: [], occasion: '', location: '',
   rereadCount: 0,

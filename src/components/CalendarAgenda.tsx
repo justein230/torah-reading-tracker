@@ -5,7 +5,7 @@ import { SeferDot } from './shared/SeferDot.js';
 import { ReadingStatusBadges } from './shared/ReadingStatusBadges.js';
 import { CollapsibleRow } from './shared/CollapsibleRow.js';
 import { fmtDate, fmtAliyah, calEntryTitle, groupBy } from '../utils/format.js';
-import { TODAY_STR } from '../api.js';
+import { useToday } from '../hooks/useToday.js';
 import { KindBadge } from './CalendarGrid.js';
 import type { CalEntry, SeferMeta } from '../types/index.js';
 
@@ -19,7 +19,7 @@ interface AgendaDayProps {
 
 function AgendaDay({ dateStr, readings, SEFER_MAP }: Readonly<AgendaDayProps>) {
   const sefers      = [...new Set(readings.map(r => r.sefer))];
-  const isFutureDay = dateStr > TODAY_STR;
+  const isFutureDay = dateStr > useToday();
 
   const summary = (
     <>

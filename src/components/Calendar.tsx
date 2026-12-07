@@ -7,7 +7,7 @@ import { useApp } from '../context/AppContext.js';
 import { isTouch } from './AliyahTooltip.js';
 import { MonthGrid, KIND_META, stripeShadow } from './CalendarGrid.js';
 import { AgendaView } from './CalendarAgenda.js';
-import { TODAY_STR } from '../api.js';
+import { getTodayStr } from '../api.js';
 import type {
   MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah,
   Filters, CalEntry, CalDayMap,
@@ -37,8 +37,9 @@ function addOccurrences(
 ): void {
   const sorted   = [...dates].filter(Boolean).sort((a, b) => a.localeCompare(b));
   const earliest = sorted[0];
+  const today    = getTodayStr();
   for (const d of sorted) {
-    const isFuture = d > TODAY_STR;
+    const isFuture = d > today;
     if (isFuture && !filters.includeFutureDates) continue;
     if (!yearAllowed(d, filters)) continue;
     pushToMap(map, d, { ...base, isReread: d !== earliest, isFuture });
