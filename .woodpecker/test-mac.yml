@@ -1,0 +1,17 @@
+when:
+  - event: push
+  - event: manual
+  - event: cron
+  - event: tag
+
+# Runs only on the dedicated Mac agent (agent labels: pool=torah, repo=justein/torah).
+# It uses the local backend, so there are no containers.
+labels:
+  pool: torah
+  repo: justein/torah
+
+steps:
+  - name: hello
+    image: bash   # local backend: the "image" only selects the shell
+    commands:
+      - echo "Hello from the torah Mac agent"
