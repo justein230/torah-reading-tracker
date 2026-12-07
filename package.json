@@ -50,6 +50,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "sonar": "npm run test:coverage && npx @sonar/scan",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint .",
     "docs:dev": "npm --prefix site run start",
