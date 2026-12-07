@@ -1,20 +1,34 @@
-# TEMPORARY: checks that the npm commands work on the Mac agent. The real TestFlight workflow
-# is commented out below; restore it (and delete this block) once these steps pass.
+# Started by hand: press "Deploy" on a pipeline in Woodpecker and choose the environment
+# `testflight`. The tests (test.yml) run first; if they pass, this builds the iOS app on the
+# Mac agent and uploads it to TestFlight.
+#
+# Needs the secrets asc_key_id, asc_issuer_id and asc_key_p8 (App Store Connect team API key,
+# the full contents of the .p8 file), allowed on the `deployment` event.
+# The Mac must already have Xcode 27 selected, its license accepted and first launch run.
+# Workflow-level `when` has no `environment` filter, so match the deploy target by expression.
 when:
-  - event: push
-  - event: manual
+  - event: deployment
+    evaluate: 'CI_PIPELINE_DEPLOY_TARGET == "testflight"'
 
+# Waits for the workflow in test.yml. Not a step-level depends_on, which would run steps in parallel.
+depends_on:
+  - test
+
+# Runs only on the dedicated Mac agent (agent labels: pool=torah, repo=justein/torah).
+# It uses the local backend, so there are no containers.
 labels:
   pool: torah
   repo: justein/torah
 
 steps:
-  - name: tool-versions
+  # Prerelease versions (vX.Y.Z-dev.N / -qa.N) can't be App Store build numbers.
+  - name: check-version
     image: bash   # local backend: the "image" only selects the shell
     commands:
-      - node -v
-      - npm -v
-      - xcodebuild -version
+      - |
+        version=$(node -p "require('./package.json').version")
+        echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+          || { echo "Version $version is a prerelease; only stable versions go to TestFlight"; exit 1; }
 
   - name: install
     image: bash
@@ -31,113 +45,62 @@ steps:
       - rm -rf public/assets
       - npx cap sync ios
 
-# ---------------------------------------------------------------------------------------------
-# The real workflow:
-# ---------------------------------------------------------------------------------------------
-#
-# # Started by hand: press "Deploy" on a pipeline in Woodpecker and choose the environment
-# # `testflight`. The tests (test.yml) run first; if they pass, this builds the iOS app on the
-# # Mac agent and uploads it to TestFlight.
-# #
-# # Needs the secrets asc_key_id, asc_issuer_id and asc_key_p8 (App Store Connect team API key,
-# # the full contents of the .p8 file), allowed on the `deployment` event.
-# # The Mac must already have Xcode 27 selected, its license accepted and first launch run.
-# # Workflow-level `when` has no `environment` filter, so match the deploy target by expression.
-# when:
-#   - event: deployment
-#     evaluate: 'CI_PIPELINE_DEPLOY_TARGET == "testflight"'
-#
-# # Waits for the workflow in test.yml. Not a step-level depends_on, which would run steps in parallel.
-# depends_on:
-#   - test
-#
-# # Runs only on the dedicated Mac agent (agent labels: pool=torah, repo=justein/torah).
-# # It uses the local backend, so there are no containers.
-# labels:
-#   pool: torah
-#   repo: justein/torah
-#
-# steps:
-#   # Prerelease versions (vX.Y.Z-dev.N / -qa.N) can't be App Store build numbers.
-#   - name: check-version
-#     image: bash   # local backend: the "image" only selects the shell
-#     commands:
-#       - |
-#         version=$(node -p "require('./package.json').version")
-#         echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
-#           || { echo "Version $version is a prerelease; only stable versions go to TestFlight"; exit 1; }
-#
-#   - name: install
-#     image: bash
-#     commands:
-#       - npm ci --ignore-scripts
-#
-#   # Same as `npm run cap:ios`, minus opening Xcode.
-#   - name: web-assets
-#     image: bash
-#     commands:
-#       - npm run ios:version
-#       - npm run cap:db
-#       - npm run build
-#       - rm -rf public/assets
-#       - npx cap sync ios
-#
-#   - name: archive
-#     image: bash
-#     environment:
-#       ASC_KEY_ID:
-#         from_secret: asc_key_id
-#       ASC_ISSUER_ID:
-#         from_secret: asc_issuer_id
-#       ASC_KEY_P8:
-#         from_secret: asc_key_p8
-#     commands:
-#       - |
-#         keydir=$(mktemp -d)
-#         trap 'rm -rf "$keydir"' EXIT
-#         printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
-#         xcodebuild archive \
-#           -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
-#           -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
-#           -allowProvisioningUpdates \
-#           -authenticationKeyPath "$keydir/AuthKey_$ASC_KEY_ID.p8" \
-#           -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-#
-#   - name: export
-#     image: bash
-#     environment:
-#       ASC_KEY_ID:
-#         from_secret: asc_key_id
-#       ASC_ISSUER_ID:
-#         from_secret: asc_issuer_id
-#       ASC_KEY_P8:
-#         from_secret: asc_key_p8
-#     commands:
-#       - |
-#         keydir=$(mktemp -d)
-#         trap 'rm -rf "$keydir"' EXIT
-#         printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
-#         xcodebuild -exportArchive \
-#           -archivePath build/App.xcarchive -exportPath build/ipa \
-#           -exportOptionsPlist ios/ExportOptions.plist \
-#           -allowProvisioningUpdates \
-#           -authenticationKeyPath "$keydir/AuthKey_$ASC_KEY_ID.p8" \
-#           -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-#
-#   - name: upload-testflight
-#     image: bash
-#     environment:
-#       ASC_KEY_ID:
-#         from_secret: asc_key_id
-#       ASC_ISSUER_ID:
-#         from_secret: asc_issuer_id
-#       ASC_KEY_P8:
-#         from_secret: asc_key_p8
-#     commands:
-#       - |
-#         keydir=$(mktemp -d)
-#         trap 'rm -rf "$keydir"' EXIT
-#         printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
-#         # altool looks for AuthKey_<id>.p8 in this folder
-#         API_PRIVATE_KEYS_DIR="$keydir" xcrun altool --upload-app --type ios \
-#           -f build/ipa/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+  - name: archive
+    image: bash
+    environment:
+      ASC_KEY_ID:
+        from_secret: asc_key_id
+      ASC_ISSUER_ID:
+        from_secret: asc_issuer_id
+      ASC_KEY_P8:
+        from_secret: asc_key_p8
+    commands:
+      - |
+        keydir=$(mktemp -d)
+        trap 'rm -rf "$keydir"' EXIT
+        printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
+        xcodebuild archive \
+          -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+          -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
+          -allowProvisioningUpdates \
+          -authenticationKeyPath "$keydir/AuthKey_$ASC_KEY_ID.p8" \
+          -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+  - name: export
+    image: bash
+    environment:
+      ASC_KEY_ID:
+        from_secret: asc_key_id
+      ASC_ISSUER_ID:
+        from_secret: asc_issuer_id
+      ASC_KEY_P8:
+        from_secret: asc_key_p8
+    commands:
+      - |
+        keydir=$(mktemp -d)
+        trap 'rm -rf "$keydir"' EXIT
+        printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
+        xcodebuild -exportArchive \
+          -archivePath build/App.xcarchive -exportPath build/ipa \
+          -exportOptionsPlist ios/ExportOptions.plist \
+          -allowProvisioningUpdates \
+          -authenticationKeyPath "$keydir/AuthKey_$ASC_KEY_ID.p8" \
+          -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+  - name: upload-testflight
+    image: bash
+    environment:
+      ASC_KEY_ID:
+        from_secret: asc_key_id
+      ASC_ISSUER_ID:
+        from_secret: asc_issuer_id
+      ASC_KEY_P8:
+        from_secret: asc_key_p8
+    commands:
+      - |
+        keydir=$(mktemp -d)
+        trap 'rm -rf "$keydir"' EXIT
+        printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
+        # altool looks for AuthKey_<id>.p8 in this folder
+        API_PRIVATE_KEYS_DIR="$keydir" xcrun altool --upload-app --type ios \
+          -f build/ipa/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
