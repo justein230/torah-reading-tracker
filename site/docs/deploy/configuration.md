@@ -18,8 +18,6 @@ Set environment values in `.env` in your Compose directory. Use `docker-compose.
 
 Docker stores the database at `/data/torah.db`. To change where it's stored on the host, mount your directory at `/data` in the override.
 
-The app runs as the unprivileged `node` user (UID 1000). At startup the container gives that user ownership of `/data`, including a mounted host directory.
-
 ## What is public
 
 Signing in is only needed to change or export data. Anyone who can reach the server can see your readings, their locations, and the calendar feed (`/api/calendar.ics`). If that isn't what you want, restrict access in your reverse proxy.
