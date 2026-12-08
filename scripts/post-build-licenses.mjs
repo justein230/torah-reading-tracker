@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { basename } from 'node:path';
 import { nativeLicensesMarkdown } from './native-licenses-bundle.mjs';
 import { checkCoverage, licenseFileHint, parseLicenseExpression } from './license-expression.mjs';
+import { cached } from './license-cache.mjs';
 
 const OVERRIDES_DIR = 'licenses/overrides';
 
@@ -69,34 +70,49 @@ copyFileSync('LICENSE', 'dist/LICENSE.txt');
 // tests/unit/nativeDependencies.test.ts checks it covers every native dependency.
 writeFileSync('dist/THIRD_PARTY_LICENSES_NATIVE.md', nativeLicensesMarkdown());
 
-// Run the installed checker with the current Node binary rather than looking up `npx` on PATH.
-const json = execFileSync(process.execPath, [
-  'node_modules/license-checker-rseidelsohn/bin/license-checker-rseidelsohn.js',
-  '--production', '--excludePrivatePackages', '--json',
-], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
+// THIRD_PARTY_LICENSES.md for the installed production dependencies. Slow, so it is cached below.
+function thirdPartyMarkdown() {
+  // Run the installed checker with the current Node binary rather than looking up `npx` on PATH.
+  const json = execFileSync(process.execPath, [
+    'node_modules/license-checker-rseidelsohn/bin/license-checker-rseidelsohn.js',
+    '--production', '--excludePrivatePackages', '--json',
+  ], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
 
-const missing = [];
-const sections = Object.entries(JSON.parse(json)).map(([nameAtVersion, info]) => {
-  const notice = noticeText(info);
-  const noticeSection = notice ? '\n\nNOTICE:\n\n```text\n' + notice + '\n```' : '';
-  const multi = multiLicenseTexts(nameAtVersion, info);
-  if (multi?.texts.length) {
-    if (!multi.ok) missing.push(`${nameAtVersion} (${multi.missing.join(', ')})`);
-    return `## ${nameAtVersion}\n\nLicense: ${info.licenses} (all license texts included)\n\n` +
-      multi.texts.map(({ label, text }) => `${label}:\n\n` + '```text\n' + text + '\n```').join('\n\n') + noticeSection;
+  const missing = [];
+  const sections = Object.entries(JSON.parse(json)).map(([nameAtVersion, info]) => {
+    const notice = noticeText(info);
+    const noticeSection = notice ? '\n\nNOTICE:\n\n```text\n' + notice + '\n```' : '';
+    const multi = multiLicenseTexts(nameAtVersion, info);
+    if (multi?.texts.length) {
+      if (!multi.ok) missing.push(`${nameAtVersion} (${multi.missing.join(', ')})`);
+      return `## ${nameAtVersion}\n\nLicense: ${info.licenses} (all license texts included)\n\n` +
+        multi.texts.map(({ label, text }) => `${label}:\n\n` + '```text\n' + text + '\n```').join('\n\n') + noticeSection;
+    }
+    const text = licenseText(nameAtVersion, info);
+    if (!text) missing.push(nameAtVersion);
+    return `## ${nameAtVersion}\n\nLicense: ${info.licenses}\n\n` +
+      (text ? '```text\n' + text + '\n```' : '_No license file shipped with this package._') + noticeSection;
+  });
+
+  if (missing.length > 0) {
+    console.error(`No license text found for: ${missing.join(', ')}\n` +
+      'Add licenses/overrides/<name>.txt for each, or licenses/overrides/<name>/<license id>.txt for a missing license ' +
+      'of a multi-licensed package (see docs/LICENSES.md).');
+    process.exit(1);
   }
-  const text = licenseText(nameAtVersion, info);
-  if (!text) missing.push(nameAtVersion);
-  return `## ${nameAtVersion}\n\nLicense: ${info.licenses}\n\n` +
-    (text ? '```text\n' + text + '\n```' : '_No license file shipped with this package._') + noticeSection;
-});
-
-writeFileSync('dist/THIRD_PARTY_LICENSES.md',
-  '# Third-party licenses (npm packages)\n\n' + sections.join('\n\n') + '\n');
-
-if (missing.length > 0) {
-  console.error(`No license text found for: ${missing.join(', ')}\n` +
-    'Add licenses/overrides/<name>.txt for each, or licenses/overrides/<name>/<license id>.txt for a missing license ' +
-    'of a multi-licensed package (see docs/LICENSES.md).');
-  process.exit(1);
+  return '# Third-party licenses (npm packages)\n\n' + sections.join('\n\n') + '\n';
 }
+
+// Everything the third-party list depends on. node_modules/.package-lock.json records what is actually
+// installed, so a pulled lockfile that has not been `npm install`ed yet is not cached as current.
+const THIRD_PARTY_INPUTS = [
+  'package-lock.json',
+  'node_modules/.package-lock.json',
+  OVERRIDES_DIR,
+  'scripts/post-build-licenses.mjs',
+  'scripts/license-expression.mjs',
+];
+
+const thirdParty = cached('node_modules/.cache/torah-licenses/third-party.md', THIRD_PARTY_INPUTS, thirdPartyMarkdown);
+writeFileSync('dist/THIRD_PARTY_LICENSES.md', thirdParty.content);
+console.log(`Third-party licenses: ${thirdParty.reused ? 'unchanged, reused the cached list' : 'regenerated'}.`);

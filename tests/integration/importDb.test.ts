@@ -58,6 +58,23 @@ describe('POST /api/import/db', () => {
     expect(after.body).toEqual(before.body);
   });
 
+  it.each([
+    ['trigger', 'CREATE TRIGGER sneaky AFTER INSERT ON readings BEGIN DELETE FROM readings; END'],
+    ['view',    'CREATE VIEW sneaky AS SELECT 1'],
+  ])('rejects an upload carrying an extra %s', async (type, sql) => {
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({ password: TEST_PASSWORD });
+
+    const candidate = new Database(fs.readFileSync(TEMP_DB));
+    candidate.exec(sql);
+    const upload = candidate.serialize();
+    candidate.close();
+
+    const res = await agent.post('/api/import/db').type('application/vnd.sqlite3').send(upload);
+    expect(res.status).toBe(400);
+    expect(res.body.detail).toBe(`Database contains an unexpected ${type}: sneaky.`);
+  });
+
   it('replaces reading data on a valid upload, and keeps the current session working', async () => {
     const agent = request.agent(app);
     await agent.post('/api/auth/login').send({ password: TEST_PASSWORD });

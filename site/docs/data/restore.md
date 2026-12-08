@@ -26,7 +26,7 @@ If the app won't open, quit it fully and make a copy of the existing `torah.db`.
 
 ## Recover a Docker database file
 
-If you can't use the in-app import, [copy the existing database](backup.md#copy-the-database-directly) before replacing it. In password mode, replacing the file also restores the administrator password stored in that file.
+If you can't use the in-app import, [copy the existing database](backup.md#copy-the-database-directly) before replacing it. In password mode, replacing the file also replaces the administrator password. A copy of the database file, including an automatic backup, brings back the password it had. A file from **Export DB** contains no password, so the app sets one up as on a first start: from `TORAH_ADMIN_PASSWORD`, or generated and printed in the logs.
 
 Run these commands from your Compose directory, using the path to the backup you want to restore.
 

@@ -17,7 +17,8 @@ interface AboutModalProps {
 
 export default function AboutModal({ opened, onClose }: Readonly<AboutModalProps>) {
   // `viewing` stays set after the viewer closes, so its title and file don't change during the fade-out.
-  const [viewing, setViewing] = useState<(typeof LICENSE_LINKS)[number] | null>(null);
+  // It starts on a file so the viewer is mounted closed: a modal that mounts already open doesn't fade in.
+  const [viewing, setViewing] = useState(LICENSE_LINKS[0]!);
   const [viewerOpen, setViewerOpen] = useState(false);
 
   return (
@@ -36,7 +37,7 @@ export default function AboutModal({ opened, onClose }: Readonly<AboutModalProps
           ))}
         </Stack>
       </Modal>
-      {viewing && <LicenseViewerModal title={viewing.label} href={viewing.href} opened={viewerOpen} onClose={() => setViewerOpen(false)} />}
+      <LicenseViewerModal title={viewing.label} href={viewing.href} opened={viewerOpen} onClose={() => setViewerOpen(false)} />
     </>
   );
 }

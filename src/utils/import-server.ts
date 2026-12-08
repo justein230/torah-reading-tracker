@@ -8,6 +8,9 @@ import { NewerSchemaError } from './schemaVersion.js';
 // Presence of these confirms the upload is a Torah Tracker database, not just any SQLite
 // file. Doesn't need to be exhaustive — just enough to reject obviously-wrong uploads.
 const REQUIRED_TABLES = ['sefarim', 'parshiot', 'aliyot', 'readings'];
+// The only views this app creates. It creates no triggers, so any other of either is SQL someone
+// added to the file, which would run on this server once the file was adopted.
+const KNOWN_VIEWS = new Set(['v_aliyot', 'v_readings']);
 const MAX_BACKUPS = 3;
 const SQLITE_MAGIC = 'SQLite format 3\0';
 
@@ -31,10 +34,14 @@ function assertValidTorahDb(filePath: string): void {
     const integrity = testDb.pragma('integrity_check', { simple: true });
     if (integrity !== 'ok') throw new ImportValidationError('Database failed integrity check.');
 
-    const tableNames = new Set(
-      (testDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[])
-        .map(r => r.name),
-    );
+    const objects = testDb.prepare('SELECT type, name FROM sqlite_master').all() as { type: string; name: string }[];
+
+    const unexpected = objects.find(o => o.type === 'trigger' || (o.type === 'view' && !KNOWN_VIEWS.has(o.name)));
+    if (unexpected) {
+      throw new ImportValidationError(`Database contains an unexpected ${unexpected.type}: ${unexpected.name}.`);
+    }
+
+    const tableNames = new Set(objects.filter(o => o.type === 'table').map(o => o.name));
     const missing = REQUIRED_TABLES.filter(t => !tableNames.has(t));
     if (missing.length) {
       throw new ImportValidationError(

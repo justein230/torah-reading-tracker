@@ -3,6 +3,7 @@ const net  = require('node:net');
 const path = require('node:path');
 const fs   = require('node:fs');
 const log  = require('electron-log/main');
+const { isAppUrl, isWebUrl } = require('./navigation.cjs');
 
 // Captures both this (main) process's and the renderer's logging into a real, rotated
 // file at the OS-conventional log location. Separate from server.ts's own pino-based
@@ -51,6 +52,22 @@ function seedDatabase() {
   }
 }
 
+const openInBrowser = url => { if (isWebUrl(url)) shell.openExternal(url); };
+
+// External links open in the system browser, never in an app window (which would have no address
+// bar and would get the preload bridge).
+function keepToApp(window, appUrl) {
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    openInBrowser(url);
+    return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (isAppUrl(url, appUrl)) return;
+    event.preventDefault();
+    openInBrowser(url);
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -58,6 +75,7 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
       preload: path.join(__dirname, 'preload.cjs'),
     },
   });
@@ -66,6 +84,7 @@ function createWindow() {
     ? 'http://localhost:8000'
     : `http://127.0.0.1:${serverPort}`;
 
+  keepToApp(mainWindow, url);
   mainWindow.loadURL(url);
   mainWindow.on('closed', () => { mainWindow = null; });
 }

@@ -29,7 +29,12 @@ After adding, removing or upgrading an npm dependency, just rebuild:
 npm run build
 ```
 
-Every build regenerates the two generated files, including in Docker (the builder stage runs
+Collecting the npm list is slow, so the build keeps the last result in `node_modules/.cache/torah-licenses/`
+and reuses it until something it was made from changes: `package-lock.json`, the installed packages,
+`licenses/overrides/`, or the two scripts that generate it (`scripts/license-cache.mjs` does the check).
+To force a fresh run, delete that folder.
+
+Every build writes both files, including in Docker (the builder stage runs
 `npm run build` with devDependencies installed), Electron and Capacitor (`cap:sync` runs the build).
 
 The build fails if any package ends up without license text, listing the packages (see below).

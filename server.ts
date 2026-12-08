@@ -15,6 +15,9 @@ import { HOLIDAY_CACHE } from './src/data/holidayCache.js';
 import { holidayDatesFromEntries, NO_HOLIDAY_DATES, type HolidayDates } from './src/utils/occasionDates.js';
 import { hashPassword, verifyPassword, generateSessionToken, hashSessionToken, parseSessionCookie, serializeSessionCookie, clearSessionCookie, isHeaderAuthenticated, generateBootstrapPassword } from './src/utils/auth.js';
 import { buildExportBuffer } from './src/utils/export-server.js';
+import { buildDbExport } from './src/utils/export-db.js';
+import { SECURITY_HEADERS } from './src/utils/securityHeaders.js';
+import { isLocalHost } from './src/utils/localHost.js';
 import { importDatabase, ImportValidationError } from './src/utils/import-server.js';
 import { stampAppVersion } from './src/utils/backup-server.js';
 import { buildCalendarFeed } from './src/utils/calendar-feed.js';
@@ -72,10 +75,20 @@ rawDb.pragma('foreign_keys = ON');
 export const app = express();
 // Off unless TORAH_TRUST_PROXY is set; see parseTrustProxy for the accepted values.
 app.set('trust proxy', parseTrustProxy(process.env.TORAH_TRUST_PROXY));
+app.disable('x-powered-by');
+// First, so that static files and error responses carry them too.
+app.use((_req, res, next) => {
+  res.set(SECURITY_HEADERS);
+  next();
+});
 app.use(express.json());
 app.use(httpLogger);
+// Desktop only: see isLocalHost. IS_ELECTRON is declared below, but is set by the time a request arrives.
+app.use((req, res, next) => {
+  if (!IS_ELECTRON || isLocalHost(req.headers.host)) return next();
+  res.status(403).json({ detail: 'Forbidden' });
+});
 app.use(express.static(path.join(PROJECT_ROOT, 'dist')));
-app.disable('x-powered-by');
 
 // ── write guard ───────────────────────────────────────────────────────────────
 
@@ -352,7 +365,7 @@ app.get('/api/export/excel', privateOnly, async (_req, res) => {
 });
 
 app.get('/api/export/db', privateOnly, (_req, res) => {
-  const data = fs.readFileSync(DB_PATH);
+  const data = buildDbExport(rawDb);
   res.setHeader('Content-Type', 'application/vnd.sqlite3');
   res.setHeader('Content-Disposition', 'attachment; filename="torah.db"');
   res.end(data);
