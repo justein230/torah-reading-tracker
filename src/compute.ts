@@ -2,6 +2,7 @@ import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafa
 import { daysBetween } from './utils/format.js';
 import { localDateStr, yearOf } from './utils/dates.js';
 import { partiallyOverlaps, fullyContains, versesOverlap, type VerseRange } from './utils/verseRange.js';
+import { MAFTIR_ALIYAH } from './constants.js';
 
 function earliestDate(dates: string[]): string {
   return [...dates].sort((a, b) => a.localeCompare(b))[0] as string;
@@ -382,12 +383,9 @@ export function isAliyahFuturePartial(rows: MappedRow[]): boolean {
   return !isAliyahRead(rows) && rows.some(r => r.isReadFuture || r.futurePartialOrig);
 }
 
-/** A double parsha's maftir, combined aliyah 8: the second parsha's own maftir, always inside combined aliyah 7. */
-export const PAIR_MAFTIR = 8;
-
 /** Rows whose double reading also reads combined aliyah `ca`: aliyah 7's, for the maftir it contains. */
 export function pairCoveringRows(pairRows: Record<number, MappedRow[]>, ca: number): MappedRow[] {
-  return ca === PAIR_MAFTIR ? pairRows[7] ?? [] : [];
+  return ca === MAFTIR_ALIYAH ? pairRows[7] ?? [] : [];
 }
 
 export function countReadAliyot(pairRows: Record<number, MappedRow[]>, combinedAliyot: number[]): number {
@@ -513,10 +511,12 @@ function creditSpecialNonStandard(
   return { read: 0, future: 0, total: item.pseukim };
 }
 
+// With `overlapOnly`, an item outside every standard aliyah adds nothing, not even to the total.
 function processSpecialItemStats(
   items: (SpecialItem & { chapterStart: number; verseStart: number; chapterEnd: number; verseEnd: number })[],
   ctx: StatsCtx,
-): { specialReadPseukim: number; specialTotalPseukim: number; specialFuturePseukim: number } {
+  { overlapOnly = false } = {},
+):{ specialReadPseukim: number; specialTotalPseukim: number; specialFuturePseukim: number } {
   const { filters, standardVerseKeys, readVerseKeys, committedVerseKeys, futureVerseKeys, bs, SEFER_MAP: seferMap } = ctx;
   let specialReadPseukim = 0, specialTotalPseukim = 0, specialFuturePseukim = 0;
   for (const item of items) {
@@ -525,7 +525,7 @@ function processSpecialItemStats(
     if (hasAnyKey(verseKeys, standardVerseKeys)) {
       const { read, future } = creditSpecialOverlap(item, verseKeys, readVerseKeys, futureVerseKeys, committedVerseKeys, standardVerseKeys, bs);
       specialReadPseukim += read; specialFuturePseukim += future;
-    } else {
+    } else if (!overlapOnly) {
       const { read, future, total } = creditSpecialNonStandard(item, bs);
       specialReadPseukim += read; specialFuturePseukim += future; specialTotalPseukim += total;
     }
@@ -539,30 +539,19 @@ function processSpecialStats(
   hosafotReadings: MappedHosafah[],
   ctx: StatsCtx,
 ): { specialReadPseukim: number; specialTotalPseukim: number; specialFuturePseukim: number } {
-  const { filters, standardVerseKeys, readVerseKeys, committedVerseKeys, futureVerseKeys, bs, SEFER_MAP: seferMap } = ctx;
-
-  // coversAliyahId items are sub-aliyot that live inside a standard aliyah; skip them here.
-  const { specialReadPseukim: oaRead, specialTotalPseukim, specialFuturePseukim: oaFuture } =
-    processSpecialItemStats(occasionAliyot.filter(oa => oa.coversAliyahId == null), ctx);
-
-  let specialReadPseukim = oaRead;
-  let specialFuturePseukim = oaFuture;
-
-  for (const wa of weekdayAliyot) {
-    if (!isSeferAllowed(wa.sefer, filters)) continue;
-    const verseKeys = verseKeysForRange(wa, seferMap);
-    if (!hasAnyKey(verseKeys, standardVerseKeys)) continue;
-    if (wa.isReadPast)        specialReadPseukim   += creditSpecialKeys(verseKeys, wa.sefer, readVerseKeys, standardVerseKeys, bs);
-    else if (wa.isReadFuture) specialFuturePseukim += creditFutureKeys(verseKeys, wa.sefer, futureVerseKeys, readVerseKeys, committedVerseKeys, standardVerseKeys, bs);
-  }
-
-  const { specialReadPseukim: hrRead, specialTotalPseukim: hrTotal, specialFuturePseukim: hrFuture } =
-    processSpecialItemStats(hosafotReadings, ctx);
+  // The order matters: each kind only credits verses the ones before it haven't.
+  const parts = [
+    // coversAliyahId items are sub-aliyot that live inside a standard aliyah; skip them here.
+    processSpecialItemStats(occasionAliyot.filter(oa => oa.coversAliyahId == null), ctx),
+    processSpecialItemStats(weekdayAliyot, ctx, { overlapOnly: true }),
+    processSpecialItemStats(hosafotReadings, ctx),
+  ];
+  const sum = (key: keyof (typeof parts)[number]) => parts.reduce((total, part) => total + part[key], 0);
 
   return {
-    specialReadPseukim:   specialReadPseukim   + hrRead,
-    specialTotalPseukim:  specialTotalPseukim  + hrTotal,
-    specialFuturePseukim: specialFuturePseukim + hrFuture,
+    specialReadPseukim:   sum('specialReadPseukim'),
+    specialTotalPseukim:  sum('specialTotalPseukim'),
+    specialFuturePseukim: sum('specialFuturePseukim'),
   };
 }
 

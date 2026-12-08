@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fetchMeta, fetchAliyot, fetchHebcal, mapRow, enrichRows, mapOccasionAliyahRow, mapSpecialReadingRow,
          mapWeekdayAliyahRow, mapHosafahRow, fetchOccasions, fetchOccasionAliyot, fetchSpecialReadings,
-         fetchWeekdayAliyot, fetchHosafotReadings, fetchCanWrite } from '../api.js';
+         fetchWeekdayAliyot, fetchHosafotReadings, fetchAuthStatus } from '../api.js';
 import { computeStats, enrichPartialOrig, enrichOccasionPartialOrig, enrichWeekdayPartialOrig, enrichHosafotPartialOrig } from '../compute.js';
 import { TABS } from '../constants.js';
 import { useToday } from '../hooks/useToday.js';
@@ -43,7 +43,8 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
   const [settings,   setSettings]    = useState<AppSettings>(loadSettings);
   const [ready,       setReady]       = useState(false);
   const [loadError,   setLoadError]   = useState<string | null>(null);
-  const [canWrite,    setCanWrite]    = useState(false);
+  const [canWrite,       setCanWrite]       = useState(false);
+  const [insecureConfig, setInsecureConfig] = useState(false);
 
   const [occasions,       setOccasions]       = useState<OccasionRecord[]>([]);
   const [occasionAliyot,  setOccasionAliyot]  = useState<MappedOccasionAliyah[]>([]);
@@ -94,6 +95,12 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
     };
   }, []);
 
+  const refreshAuthStatus = useCallback(async () => {
+    const status = await fetchAuthStatus();
+    setCanWrite(status.canWrite);
+    setInsecureConfig(status.insecureConfig);
+  }, []);
+
   useEffect(() => {
     async function load() {
       const [meta, raw, hebcal, occ, oa, sr, wa, hr] = await Promise.all([
@@ -123,12 +130,8 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
       logEvent('error', 'client', 'Initial data load failed', { detail: errText(e) });
       setLoadError(errText(e));
     });
-    void fetchCanWrite().then(setCanWrite);
-  }, [applyHebcal]);
-
-  const refreshCanWrite = useCallback(async () => {
-    setCanWrite(await fetchCanWrite());
-  }, []);
+    void refreshAuthStatus();
+  }, [applyHebcal, refreshAuthStatus]);
 
   const allRows = useMemo(
     () => enrichPartialOrig(rawRows, occasionAliyot, weekdayAliyot, hosafotReadings),
@@ -171,6 +174,10 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
     setHosafotReadings(hr.map(mapHosafahRow));
   }, []);
 
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refresh(), refreshSpecial(), refreshWeekday(), refreshHosafot()]);
+  }, [refresh, refreshSpecial, refreshWeekday, refreshHosafot]);
+
   // The mapped rows (read vs. scheduled) and the upcoming-parsha schedule depend on today's date,
   // so reload them when the day changes under an app that was left open or resumed.
   const today = useToday();
@@ -178,9 +185,9 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
   useEffect(() => {
     if (loadedDay.current === today) return;
     loadedDay.current = today;
-    Promise.all([refresh(), refreshSpecial(), refreshWeekday(), refreshHosafot(), fetchHebcal().then(applyHebcal)])
+    Promise.all([refreshAll(), fetchHebcal().then(applyHebcal)])
       .catch((e: unknown) => logEvent('error', 'client', 'Reload for the new day failed', { detail: errText(e) }));
-  }, [today, refresh, refreshSpecial, refreshWeekday, refreshHosafot, applyHebcal]);
+  }, [today, refreshAll, applyHebcal]);
 
   const stats = useMemo(
     () => ready ? computeStats(allRows, enrichedOccasionAliyot, SEFER_ORDER, SEFER_MAP, filters, enrichedWeekdayAliyot, enrichedHosafotReadings) : null,
@@ -196,15 +203,15 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
     activeTab, setActiveTab,
     whatIfOpen, setWhatIfOpen,
     forecastConfig, setForecastConfig,
-    stats, refresh, ready, loadError,
-    canWrite, refreshCanWrite,
+    stats, refresh, refreshAll, ready, loadError,
+    canWrite, insecureConfig, refreshAuthStatus,
     occasions, occasionAliyot: enrichedOccasionAliyot, specialReadings, refreshSpecial,
     weekdayAliyot: enrichedWeekdayAliyot, refreshWeekday,
     hosafotReadings: enrichedHosafotReadings, refreshHosafot,
   }), [SEFER_ORDER, SEFER_MAP, TLIT, pairs, parshaById, allRows, parshaIndex, allYears, schedule,
        datesByParsha, cacheYears, holidayDates, settings,
-       filters, sortMode, activeTab, whatIfOpen, forecastConfig, stats, refresh, ready, loadError,
-       canWrite, refreshCanWrite,
+       filters, sortMode, activeTab, whatIfOpen, forecastConfig, stats, refresh, refreshAll, ready, loadError,
+       canWrite, insecureConfig, refreshAuthStatus,
        occasions, enrichedOccasionAliyot, specialReadings, refreshSpecial,
        enrichedWeekdayAliyot, refreshWeekday,
        enrichedHosafotReadings, refreshHosafot]);

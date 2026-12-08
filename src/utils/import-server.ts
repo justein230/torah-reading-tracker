@@ -4,15 +4,9 @@ import Database from 'better-sqlite3';
 import { createDb, type AppDb } from '../db/drizzle-server.js';
 import { migrateDatabase, readMigrationSteps } from './migrationSteps.js';
 import { NewerSchemaError } from './schemaVersion.js';
+import { hasSqliteHeader, schemaError, NOT_SQLITE_ERROR, type SchemaObject } from './dbImportCheck.js';
 
-// Presence of these confirms the upload is a Torah Tracker database, not just any SQLite
-// file. Doesn't need to be exhaustive — just enough to reject obviously-wrong uploads.
-const REQUIRED_TABLES = ['sefarim', 'parshiot', 'aliyot', 'readings'];
-// The only views this app creates. It creates no triggers, so any other of either is SQL someone
-// added to the file, which would run on this server once the file was adopted.
-const KNOWN_VIEWS = new Set(['v_aliyot', 'v_readings']);
 const MAX_BACKUPS = 3;
-const SQLITE_MAGIC = 'SQLite format 3\0';
 
 export class ImportValidationError extends Error {}
 
@@ -20,9 +14,7 @@ function assertValidTorahDb(filePath: string): void {
   const header = Buffer.alloc(16);
   const fd = fs.openSync(filePath, 'r');
   try { fs.readSync(fd, header, 0, 16, 0); } finally { fs.closeSync(fd); }
-  if (header.toString('latin1') !== SQLITE_MAGIC) {
-    throw new ImportValidationError('Not a valid SQLite database file.');
-  }
+  if (!hasSqliteHeader(header)) throw new ImportValidationError(NOT_SQLITE_ERROR);
 
   let testDb: InstanceType<typeof Database>;
   try {
@@ -34,20 +26,8 @@ function assertValidTorahDb(filePath: string): void {
     const integrity = testDb.pragma('integrity_check', { simple: true });
     if (integrity !== 'ok') throw new ImportValidationError('Database failed integrity check.');
 
-    const objects = testDb.prepare('SELECT type, name FROM sqlite_master').all() as { type: string; name: string }[];
-
-    const unexpected = objects.find(o => o.type === 'trigger' || (o.type === 'view' && !KNOWN_VIEWS.has(o.name)));
-    if (unexpected) {
-      throw new ImportValidationError(`Database contains an unexpected ${unexpected.type}: ${unexpected.name}.`);
-    }
-
-    const tableNames = new Set(objects.filter(o => o.type === 'table').map(o => o.name));
-    const missing = REQUIRED_TABLES.filter(t => !tableNames.has(t));
-    if (missing.length) {
-      throw new ImportValidationError(
-        `Doesn't look like a Torah Tracker database (missing table${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}).`,
-      );
-    }
+    const invalid = schemaError(testDb.prepare('SELECT type, name FROM sqlite_master').all() as SchemaObject[]);
+    if (invalid) throw new ImportValidationError(invalid);
   } finally {
     testDb.close();
   }

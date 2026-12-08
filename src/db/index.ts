@@ -10,7 +10,6 @@ const impl: DbApi = Capacitor.isNativePlatform()
   : webApi;
 
 export const {
-  fetchCanWrite,
   fetchAuthStatus,
   login,
   logout,

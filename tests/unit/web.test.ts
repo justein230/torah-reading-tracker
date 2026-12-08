@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
-  fetchCanWrite, fetchAuthStatus, login, logout, changePassword,
+  fetchAuthStatus, login, logout, changePassword,
   fetchMeta, fetchHebcal, fetchHebcalOnDate,
   fetchAliyot, fetchReadings, fetchLocationStats,
   postReading, putReading, deleteReading,
@@ -22,27 +22,15 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 // ── plain GET wrappers ────────────────────────────────────────────────────────
 
-describe('fetchCanWrite', () => {
-  it('returns canWrite from the response body', async () => {
-    mockFetchOnce(() => Promise.resolve(jsonResponse({ canWrite: true })));
-    expect(await fetchCanWrite()).toBe(true);
-  });
-
-  it('falls back to false when the request rejects', async () => {
-    mockFetchOnce(() => Promise.reject(new Error('network down')));
-    expect(await fetchCanWrite()).toBe(false);
-  });
-});
-
 describe('fetchAuthStatus', () => {
-  it('maps authMode and insecureConfig from the response body', async () => {
+  it('maps canWrite, authMode and insecureConfig from the response body', async () => {
     mockFetchOnce(() => Promise.resolve(jsonResponse({ canWrite: true, authMode: 'password', insecureConfig: true })));
-    expect(await fetchAuthStatus()).toEqual({ authMode: 'password', insecureConfig: true });
+    expect(await fetchAuthStatus()).toEqual({ canWrite: true, authMode: 'password', insecureConfig: true });
   });
 
-  it('falls back to password/no-insecure-config when the request rejects', async () => {
+  it('falls back to read-only password mode when the request rejects', async () => {
     mockFetchOnce(() => Promise.reject(new Error('network down')));
-    expect(await fetchAuthStatus()).toEqual({ authMode: 'password', insecureConfig: false });
+    expect(await fetchAuthStatus()).toEqual({ canWrite: false, authMode: 'password', insecureConfig: false });
   });
 });
 
@@ -189,9 +177,14 @@ describe.each(deletions)('$name', ({ call, path, fallback }) => {
     expect(fetchMock).toHaveBeenCalledWith(path, { method: 'DELETE' });
   });
 
-  it('throws its own message when the response is not ok', async () => {
-    mockFetchOnce(() => Promise.resolve({ ok: false, status: 404 } as Response));
-    await expect(call()).rejects.toMatchObject({ detail: fallback });
+  it("throws the server's detail when the response is not ok", async () => {
+    mockFetchOnce(() => Promise.resolve(jsonResponse({ detail: 'Reading not found' }, false, 404)));
+    await expect(call()).rejects.toEqual({ detail: 'Reading not found' });
+  });
+
+  it('throws its own message when the error body is not JSON', async () => {
+    mockFetchOnce(() => Promise.resolve({ ok: false, status: 500, json: () => Promise.reject(new Error('bad json')) } as Response));
+    await expect(call()).rejects.toEqual({ detail: fallback });
   });
 });
 
@@ -214,7 +207,7 @@ describe('mutation logging', () => {
     await postReading({ parsha: 'בראשית', aliyah: 1, date_read: '2024-01-01' }).catch(() => {});
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('POST /api/readings failed'), expect.anything());
 
-    mockFetchOnce(() => Promise.resolve({ ok: false, status: 404 } as Response));
+    mockFetchOnce(() => Promise.resolve(jsonResponse({ detail: 'Reading not found' }, false, 404)));
     await deleteReading(999).catch(() => {});
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('DELETE /api/readings/999 failed'), expect.anything());
   });

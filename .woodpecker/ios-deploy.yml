@@ -45,7 +45,9 @@ steps:
       - rm -rf public/assets
       - npx cap sync ios
 
-  - name: archive
+  # Archives and exports the .ipa. Uploading is a separate step, so the .ipa is on disk before the
+  # upload starts and stays there if it fails.
+  - name: build
     image: bash
     environment:
       ASC_KEY_ID:
@@ -61,27 +63,13 @@ steps:
         printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
         xcodebuild archive \
           -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
-          -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
+          -destination 'generic/platform=iOS' -archivePath ios/App/build/App.xcarchive \
           -allowProvisioningUpdates \
           -authenticationKeyPath "$keydir/AuthKey_$ASC_KEY_ID.p8" \
-          -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-
-  - name: export
-    image: bash
-    environment:
-      ASC_KEY_ID:
-        from_secret: asc_key_id
-      ASC_ISSUER_ID:
-        from_secret: asc_issuer_id
-      ASC_KEY_P8:
-        from_secret: asc_key_p8
-    commands:
-      - |
-        keydir=$(mktemp -d)
-        trap 'rm -rf "$keydir"' EXIT
-        printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
+          -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+          || exit 1
         xcodebuild -exportArchive \
-          -archivePath build/App.xcarchive -exportPath build/ipa \
+          -archivePath ios/App/build/App.xcarchive -exportPath ios/App/build/ipa \
           -exportOptionsPlist ios/ExportOptions.plist \
           -allowProvisioningUpdates \
           -authenticationKeyPath "$keydir/AuthKey_$ASC_KEY_ID.p8" \
@@ -103,4 +91,4 @@ steps:
         printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
         # altool looks for AuthKey_<id>.p8 in this folder
         API_PRIVATE_KEYS_DIR="$keydir" xcrun altool --upload-app --type ios \
-          -f build/ipa/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          -f ios/App/build/ipa/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"

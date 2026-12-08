@@ -12,7 +12,7 @@ vi.mock('../../../src/api.js', async () => {
   return {
     ...actual,
     fetchReadings: vi.fn(),
-    fetchCanWrite: vi.fn(),
+    fetchAuthStatus: vi.fn(),
     deleteReading: vi.fn(),
     deleteSpecialReading: vi.fn(),
     deleteWeekdayReading: vi.fn(),
@@ -80,7 +80,8 @@ vi.mock('../../../src/components/AddReadingForm.js', () => ({
   ),
 }));
 
-import { useReadingCrud, useAddReading } from '../../../src/hooks/useReadingCrud.js';
+import { useReadingCrud } from '../../../src/hooks/useReadingCrud.js';
+import { useAddReading } from '../../../src/hooks/useAddReading.js';
 import { AddReadingForm } from '../../../src/components/AddReadingForm.js';
 import * as api from '../../../src/api.js';
 import { postHosafah, deleteHosafah, putHosafah } from '../../../src/api.js';
@@ -212,7 +213,7 @@ describe('useReadingCrud — canWrite gating', () => {
 
 describe('useReadingCrud — add reading happy path', () => {
   it('submits a valid reading and reloads the list', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValueOnce([]).mockResolvedValueOnce([READING]);
     (api.postReading as Mock).mockResolvedValue({ id: 1, reading_type: 'standard' });
     const refresh = vi.fn().mockResolvedValue(undefined);
@@ -231,7 +232,7 @@ describe('useReadingCrud — add reading happy path', () => {
   });
 
   it('shows a validation message and does not submit when required fields are missing', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     (useApp as Mock).mockReturnValue(makeCtx());
     renderWithProviders(<Harness />);
@@ -246,7 +247,7 @@ describe('useReadingCrud — add reading happy path', () => {
 
 describe('useReadingCrud — edit reading happy path', () => {
   it('opens the edit form and saves changes', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([READING]);
     (api.putReading as Mock).mockResolvedValue({ id: 1 });
     const refresh = vi.fn().mockResolvedValue(undefined);
@@ -265,7 +266,7 @@ describe('useReadingCrud — edit reading happy path', () => {
 
 describe('useReadingCrud — delete reading happy path', () => {
   it('deletes the reading on confirm and refreshes', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValueOnce([READING]).mockResolvedValueOnce([]);
     (api.deleteReading as Mock).mockResolvedValue(undefined);
     const refresh = vi.fn().mockResolvedValue(undefined);
@@ -284,7 +285,7 @@ describe('useReadingCrud — delete reading happy path', () => {
 
 describe('useReadingCrud — hosafah reading via add form', () => {
   it('submits a hosafah reading when readingType is hosafah', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     (postHosafah as Mock).mockResolvedValue({ id: 9 });
     const refreshHosafot = vi.fn().mockResolvedValue(undefined);
@@ -309,7 +310,7 @@ describe('useReadingCrud — hosafah reading via add form', () => {
   });
 
   it('shows a validation message when hosafah fields are incomplete', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     (useApp as Mock).mockReturnValue(makeCtx());
     renderWithProviders(<Harness />);
@@ -325,7 +326,7 @@ describe('useReadingCrud — hosafah reading via add form', () => {
 
 describe('useReadingCrud — weekday reading via add form', () => {
   it('submits a weekday reading when readingType is weekday', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     (api.postWeekdayReading as Mock).mockResolvedValue({ id: 4 });
     const refreshWeekday = vi.fn().mockResolvedValue(undefined);
@@ -352,7 +353,7 @@ describe('useReadingCrud — weekday reading via add form', () => {
   });
 
   it('reports a validation message when parsha, aliyah, or date is missing', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     (useApp as Mock).mockReturnValue(makeCtx());
     renderWithProviders(<Harness />);
@@ -369,7 +370,7 @@ describe('useReadingCrud — weekday reading via add form', () => {
 
 describe('useReadingCrud — holiday validation', () => {
   it('requires at least one occasion aliyah and a date', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     (useApp as Mock).mockReturnValue(makeCtx());
     renderWithProviders(<Harness />);
@@ -384,7 +385,7 @@ describe('useReadingCrud — holiday validation', () => {
   });
 
   it('submits every selected occasion aliyah once date and aliyot are set', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     (api.postSpecialReading as Mock).mockResolvedValue({ id: 5 });
     const refreshSpecial = vi.fn().mockResolvedValue(undefined);
@@ -405,7 +406,7 @@ describe('useReadingCrud — holiday validation', () => {
 
 describe('useReadingCrud — error modal', () => {
   it('surfaces the server-supplied detail when a save fails', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     (api.postReading as Mock).mockRejectedValue({ detail: 'Aliyah already recorded for that date.' });
     (useApp as Mock).mockReturnValue(makeCtx());
@@ -422,7 +423,7 @@ describe('useReadingCrud — error modal', () => {
   });
 
   it('falls back to a generic message when the error carries no detail', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     (api.deleteReading as Mock).mockRejectedValue(new Error('boom'));
     (api.fetchReadings as Mock).mockResolvedValue([READING]);
@@ -439,7 +440,7 @@ describe('useReadingCrud — error modal', () => {
 
 describe('useReadingCrud — delete confirmations for non-standard readings', () => {
   async function renderWith(extra: Parameters<typeof Harness>[0]) {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     const ctx = makeCtx();
     (useApp as Mock).mockReturnValue(ctx);
@@ -488,7 +489,7 @@ describe('useReadingCrud — delete confirmations for non-standard readings', ()
 
 describe('useReadingCrud — editing non-standard readings', () => {
   async function renderWith(extra: Parameters<typeof Harness>[0]) {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     const ctx = makeCtx();
     (useApp as Mock).mockReturnValue(ctx);
@@ -577,7 +578,7 @@ describe('useReadingCrud — editing non-standard readings', () => {
 
 describe('useReadingCrud — re-create unlocks a locked standard edit', () => {
   it('clears the lock and retitles the form', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([READING]);
     (useApp as Mock).mockReturnValue(makeCtx());
     renderWithProviders(<Harness />);
@@ -600,7 +601,7 @@ describe('useReadingCrud — re-create unlocks a locked standard edit', () => {
 
 describe('useReadingCrud — double parsha aliyah options', () => {
   it('combines the paired components into one option per combined aliyah', async () => {
-    (api.fetchCanWrite as Mock).mockResolvedValue(true);
+    (api.fetchAuthStatus as Mock).mockResolvedValue({ canWrite: true, authMode: 'password', insecureConfig: false });
     (api.fetchReadings as Mock).mockResolvedValue([]);
     const pairs = [{ id: 1, parsha1_id: 1, parsha2_id: 2, name: 'ויקהל־פקודי', name_en: 'Vayakhel-Pekudei' }];
     // Two source rows that both map onto combined aliyah 1 — the option label should span both.

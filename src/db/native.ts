@@ -14,6 +14,7 @@ import { logEvent } from '../utils/logger-client/index.js';
 import { APP_VERSION_KEY, UNKNOWN_APP_VERSION, formatBackupName } from '../utils/dbBackupName.js';
 import { errText } from '../utils/errText.js';
 import { bytesToBase64 } from '../utils/base64.js';
+import { hasSqliteHeader, schemaError, NOT_SQLITE_ERROR } from '../utils/dbImportCheck.js';
 import { localDateStr } from '../utils/dates.js';
 import { saveBackup } from './nativeBackups.js';
 
@@ -107,14 +108,10 @@ function getConn() {
 
 const { db, transact } = createNativeDb(getConn);
 
-export async function fetchCanWrite(): Promise<boolean> {
-  return true;
-}
-
 // Native has direct on-device DB access — there's no server to authenticate against,
 // so writes are always allowed and login/logout are no-ops.
 export async function fetchAuthStatus(): Promise<AuthStatus> {
-  return { authMode: 'none', insecureConfig: false };
+  return { canWrite: true, authMode: 'none', insecureConfig: false };
 }
 
 export async function login(_password: string): Promise<boolean> {
@@ -128,9 +125,6 @@ export async function logout(): Promise<void> {
 export async function changePassword(_currentPassword: string, _newPassword: string): Promise<{ ok: true } | { ok: false; error: string }> {
   return { ok: true };
 }
-
-const REQUIRED_IMPORT_TABLES = ['sefarim', 'parshiot', 'aliyot', 'readings'];
-const SQLITE_MAGIC = 'SQLite format 3\0';
 
 type ImportResult = { ok: true } | { ok: false; error: string };
 
@@ -149,13 +143,10 @@ async function checkImportedDb(checkDb: string): Promise<{ version: number } | {
     const integrity = await checkConn.query('PRAGMA integrity_check');
     if (integrity.values?.[0]?.integrity_check !== 'ok') return { error: 'Database failed integrity check.' };
 
-    const tableNames = await readTableNames(checkConn);
-    const missing = REQUIRED_IMPORT_TABLES.filter(t => !tableNames.has(t));
-    if (missing.length) {
-      return { error: `Doesn't look like a Torah Tracker database (missing table${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}).` };
-    }
+    const invalid = schemaError((await checkConn.query('SELECT type, name FROM sqlite_master')).values ?? []);
+    if (invalid) return { error: invalid };
 
-    const version = await readSchemaVersion(checkConn, tableNames);
+    const version = await readSchemaVersion(checkConn, await readTableNames(checkConn));
     if (version > NATIVE_DB_VERSION) return { error: new NewerSchemaError(version, NATIVE_DB_VERSION).message };
     return { version };
   } finally {
@@ -214,8 +205,7 @@ async function prepareImportedDb(bytes: Uint8Array): Promise<{ ok: true; data: s
 // the result won't open, the previous file is restored. Nothing is imported without the backup.
 export async function importDatabase(file: File): Promise<ImportResult> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const header = new TextDecoder('latin1').decode(bytes.slice(0, 16));
-  if (header !== SQLITE_MAGIC) return { ok: false, error: 'Not a valid SQLite database file.' };
+  if (!hasSqliteHeader(bytes)) return { ok: false, error: NOT_SQLITE_ERROR };
 
   const prepared = await prepareImportedDb(bytes);
   if (!prepared.ok) return prepared;

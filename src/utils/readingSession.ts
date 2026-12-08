@@ -39,10 +39,6 @@ export function readingsOnly(date: string, readings: ReadingRecord[]): SessionRe
   return { date, service: 'morning', readings, special: [], weekday: [], hosafot: [] };
 }
 
-export function sessionSize(s: SessionRecords): number {
-  return s.readings.length + s.special.length + s.weekday.length + s.hosafot.length;
-}
-
 export function sessionIds(s: SessionRecords): SessionIds {
   return {
     readings: s.readings.map(r => r.id),

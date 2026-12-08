@@ -8,6 +8,7 @@ import { aliyahCellStyle, aliyahState, fmtPct } from '../utils/format.js';
 import { GridLegend } from './GridLegend.js';
 import { SeferSection } from './shared/SeferSection.js';
 import { ParshaRow } from './shared/ParshaRow.js';
+import { MAFTIR_ALIYAH } from '../constants.js';
 import type { MappedRow, Filters, SeferMeta } from '../types/index.js';
 
 function cellStyle(r: MappedRow, filters: Filters, SEFER_MAP: Record<string, SeferMeta>) {
@@ -77,7 +78,7 @@ export default function Grid() {
               title={<><span className="hebrew heb" style={{ color }}>{s}</span><span className="eng">{en}</span></>}
               badge={<>{bs.readAliyot}/{bs.totalAliyot} Aliyot &bull; {aPct}%</>}
               columnKeys={[1, 2, 3, 4, 5, 6, 7, 8]}
-              renderColumnLabel={a => a === 8 ? 'M' : String(a)}
+              renderColumnLabel={a => a === MAFTIR_ALIYAH ? 'M' : String(a)}
               opacity={sOpacity}
             >
               {(parshaIndex[s] ?? []).map(parsha => (

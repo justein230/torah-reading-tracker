@@ -19,7 +19,7 @@ interface SettingsDrawerProps {
 }
 
 export default function SettingsDrawer({ opened, onClose }: SettingsDrawerProps) {
-  const { SEFER_ORDER, SEFER_MAP, allYears, filters, setFilters, canWrite, refreshCanWrite,
+  const { SEFER_ORDER, SEFER_MAP, allYears, filters, setFilters, canWrite, refreshAuthStatus,
           settings, setSettings, cacheYears } = useApp();
   const [exporting, setExporting] = useState<'logs' | null>(null);
   const [exportDbOpen, setExportDbOpen] = useState(false);
@@ -49,7 +49,7 @@ export default function SettingsDrawer({ opened, onClose }: SettingsDrawerProps)
       const ok = await login(password);
       if (!ok) { setLoginError('Incorrect password'); return; }
       setPassword('');
-      await refreshCanWrite();
+      await refreshAuthStatus();
     } finally {
       setLoggingIn(false);
     }
@@ -57,7 +57,7 @@ export default function SettingsDrawer({ opened, onClose }: SettingsDrawerProps)
 
   async function handleLogout() {
     await logout();
-    await refreshCanWrite();
+    await refreshAuthStatus();
   }
 
   async function handleChangePassword(e: React.SubmitEvent) {

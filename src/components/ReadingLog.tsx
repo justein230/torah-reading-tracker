@@ -17,14 +17,15 @@ import {
 } from '../utils/logEntries.js';
 import { readingsOnly } from '../utils/readingSession.js';
 import { SessionEditForm } from './SessionEditForm.js';
+import { MAFTIR_ALIYAH } from '../constants.js';
 import type { LogEntry, SeferMeta, ReadingRecord } from '../types/index.js';
 
 /** A closure that returns the edit/delete controls for one display row, or null when not actionable. */
 type RowActions = (e: DisplayEntry) => React.ReactNode;
 
 /** Pseukim/pct of a displayed top-level row, with maftir (aliyah 8) excluded to avoid double-counting. */
-const countablePseukim = (r: DisplayEntry): number => (Number(r.aliyah) === 8 ? 0 : r.pseukim);
-const countablePct     = (r: DisplayEntry): number => (Number(r.aliyah) === 8 ? 0 : r.pct);
+const countablePseukim = (r: DisplayEntry): number => (Number(r.aliyah) === MAFTIR_ALIYAH ? 0 : r.pseukim);
+const countablePct     = (r: DisplayEntry): number => (Number(r.aliyah) === MAFTIR_ALIYAH ? 0 : r.pct);
 
 /**
  * Builds a compact verse-range string for a set of entries. Entries are sorted by start position,
@@ -35,7 +36,7 @@ const countablePct     = (r: DisplayEntry): number => (Number(r.aliyah) === 8 ? 
 function buildVerseRangeStr(entries: DisplayEntry[]): string {
   const withVerses = entries
     .filter(e =>
-      Number(e.aliyah) !== 8 &&
+      Number(e.aliyah) !== MAFTIR_ALIYAH &&
       (e.chapterStart ?? 0) > 0 && (e.verseStart ?? 0) > 0 &&
       (e.chapterEnd   ?? 0) > 0 && (e.verseEnd   ?? 0) > 0,
     )

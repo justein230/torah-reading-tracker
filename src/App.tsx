@@ -6,7 +6,6 @@ import { useTabIndicator } from './hooks/useTabIndicator.js';
 import { usePullToRefresh } from './hooks/usePullToRefresh.js';
 import { useKeepFocusedFieldVisible } from './hooks/useKeepFocusedFieldVisible.js';
 import { TABS, TAB_LABELS, WHATIF_DOCK_BREAKPOINT, WHATIF_DOCK_WIDTH } from './constants.js';
-import { fetchAuthStatus } from './api.js';
 import SettingsDrawer from './components/SettingsDrawer.js';
 import AboutModal from './components/AboutModal.js';
 import { WhatIfPreview } from './components/WhatIfPreview.js';
@@ -31,18 +30,17 @@ function filterCount(filters: Filters): number {
 
 export default function App() {
   const { activeTab, setActiveTab, whatIfOpen, setWhatIfOpen, filters, setFilters, setSortMode, ready, loadError,
-          refresh, refreshSpecial, refreshWeekday, refreshHosafot, refreshCanWrite } = useApp();
+          refreshAll, insecureConfig, refreshAuthStatus } = useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [insecureConfig, setInsecureConfig] = useState(false);
   const { tabListRef, indicatorRef } = useTabIndicator(activeTab);
   const headerRef     = useRef<HTMLDivElement>(null);
   const mainRef        = useRef<HTMLDivElement>(null);
   const [headerHeight, setHeaderHeight] = useState(106);
 
   const handlePullToRefresh = useCallback(async () => {
-    await Promise.all([refresh(), refreshSpecial(), refreshWeekday(), refreshHosafot(), refreshCanWrite()]);
-  }, [refresh, refreshSpecial, refreshWeekday, refreshHosafot, refreshCanWrite]);
+    await Promise.all([refreshAll(), refreshAuthStatus()]);
+  }, [refreshAll, refreshAuthStatus]);
   const { pullDistance, phase: pullPhase } = usePullToRefresh(mainRef, handlePullToRefresh);
   useKeepFocusedFieldVisible();
 
@@ -56,10 +54,6 @@ export default function App() {
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    void fetchAuthStatus().then(s => setInsecureConfig(s.insecureConfig));
   }, []);
 
   // Attached imperatively (not via JSX onMouseDown) since this is cleanup for a browser

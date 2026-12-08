@@ -1,3 +1,4 @@
+import { MAFTIR_ALIYAH } from '../constants.js';
 import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, ParshaPair } from '../types/index.js';
 
 // Aliyah picker options and labels, shared by the add/edit forms and the session editor so every
@@ -10,7 +11,7 @@ interface VerseSpan { chapterStart: number; verseStart: number; chapterEnd: numb
 export const verses = (r: VerseSpan): string => `${r.chapterStart}:${r.verseStart}–${r.chapterEnd}:${r.verseEnd}`;
 
 /** An aliyah's name in a picker: aliyah 8 is the maftir. */
-const aliyahOptionName = (n: number): string => (n === 8 ? 'Maftir (M)' : `Aliyah ${n}`);
+const aliyahOptionName = (n: number): string => (n === MAFTIR_ALIYAH ? 'Maftir (M)' : `Aliyah ${n}`);
 
 /** A parsha's aliyot, 1–7 plus Maftir, as picker options. */
 export function standardAliyahOptions(allRows: MappedRow[], parsha: string): AliyahOption[] {

@@ -6,7 +6,8 @@ import { GridLegend } from './GridLegend.js';
 import { SeferSection } from './shared/SeferSection.js';
 import { ParshaRow } from './shared/ParshaRow.js';
 import { aliyahCellStyle, aliyahState, fmtPct, groupBy } from '../utils/format.js';
-import { pairAliyahState, isAliyahPartial, isAliyahFuturePartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, PAIR_MAFTIR } from '../compute.js';
+import { pairAliyahState, isAliyahPartial, isAliyahFuturePartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows } from '../compute.js';
+import { MAFTIR_ALIYAH } from '../constants.js';
 import type { DoublePairCell } from '../utils/tooltipRows.js';
 import type { MappedRow, ParshaPair } from '../types/index.js';
 import './Grid.css';
@@ -14,7 +15,7 @@ import './Grid.css';
 // Aliyot 1–7 make up the counts and pseukim totals. The maftir gets a column but lies inside
 // aliyah 7, so counting it would double-count, as in the standard grid.
 const COUNTED_ALIYOT = [1, 2, 3, 4, 5, 6, 7];
-const COLUMNS        = [...COUNTED_ALIYOT, PAIR_MAFTIR];
+const COLUMNS        = [...COUNTED_ALIYOT, MAFTIR_ALIYAH];
 
 interface DoubleCellProps {
   readonly cell: DoublePairCell;
@@ -98,7 +99,7 @@ export default function DoubleParshaGrid() {
               title={<><span className="hebrew heb" style={{ color }}>{s}</span><span className="eng">{en}</span></>}
               badge={<>{readAliyot}/{totalAliyot} Aliyot &bull; {readPseukim}/{totalPseukim} Pseukim &bull; {aPct}%</>}
               columnKeys={COLUMNS}
-              renderColumnLabel={a => a === PAIR_MAFTIR ? 'M' : String(a)}
+              renderColumnLabel={a => a === MAFTIR_ALIYAH ? 'M' : String(a)}
             >
               {seferPairs.map(pair => {
                 const caMap           = pairRows[pair.name] ?? {};

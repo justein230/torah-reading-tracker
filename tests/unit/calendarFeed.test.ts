@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { READINGS_SQL, SPECIAL_READINGS_SQL, WEEKDAY_ALIYOT_SQL, HOSAFOT_READINGS_SQL } from '../../src/db/queries.js';
 
 // Dynamically import so we can mock ical-generator before it's resolved.
 // calendar-feed.ts uses `await import('ical-generator')` so no module-level mock needed;
@@ -7,7 +6,7 @@ import { READINGS_SQL, SPECIAL_READINGS_SQL, WEEKDAY_ALIYOT_SQL, HOSAFOT_READING
 
 import { buildCalendarFeed } from '../../src/utils/calendar-feed.js';
 
-// ── mock DB factory ────────────────────────────────────────────────────────────
+// ── fake repository ────────────────────────────────────────────────────────────
 
 type SqlData = {
   readings?: object[];
@@ -16,22 +15,12 @@ type SqlData = {
   hosafot?: object[];
 };
 
-function makeDb(data: SqlData = {}) {
-  const readings = data.readings ?? [];
-  const specials = data.specials ?? [];
-  const weekdays = data.weekdays ?? [];
-  const hosafot  = data.hosafot  ?? [];
-
+function makeDb({ readings = [], specials = [], weekdays = [], hosafot = [] }: SqlData = {}) {
   return {
-    prepare: (sql: string) => ({
-      all: () => {
-        if (sql === READINGS_SQL)         return readings;
-        if (sql === SPECIAL_READINGS_SQL) return specials;
-        if (sql === WEEKDAY_ALIYOT_SQL)   return weekdays;
-        if (sql === HOSAFOT_READINGS_SQL) return hosafot;
-        return [];
-      },
-    }),
+    fetchReadings:        async () => readings,
+    fetchSpecialReadings: async () => specials,
+    fetchWeekdayAliyot:   async () => weekdays,
+    fetchHosafotReadings: async () => hosafot,
   } as any;
 }
 

@@ -77,11 +77,15 @@ export interface AppContextValue {
   setForecastConfig: React.Dispatch<React.SetStateAction<ForecastConfig>>;
   stats: Stats | null;
   refresh: () => Promise<void>;
+  /** Reloads every kind of reading; the refresh* functions below reload one kind. */
+  refreshAll: () => Promise<void>;
   ready: boolean;
   /** Set when the initial data load failed; `ready` then stays false. */
   loadError: string | null;
   canWrite: boolean;
-  refreshCanWrite: () => Promise<void>;
+  /** The server is configured so that anyone can write; App shows a warning banner. */
+  insecureConfig: boolean;
+  refreshAuthStatus: () => Promise<void>;
   occasions: OccasionRecord[];
   occasionAliyot: MappedOccasionAliyah[];
   specialReadings: SpecialReadingRecord[];

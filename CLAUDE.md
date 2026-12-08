@@ -41,7 +41,7 @@ Torah is the holy book of the Jewish people. It is divided into parshiot (singul
 
 **Shared components** live under `src/components/shared/` and are reused across multiple views.
 
-**Utilities** for domain logic (parsha parsing, IP allowlisting, export, form reducers) live in `src/utils/`.
+**Utilities** for domain logic (parsha parsing, export, form reducers) live in `src/utils/`.
 
 **Tests:** Unit tests in `tests/unit/`, integration in `tests/integration/`, shared helpers in `tests/helpers/`. Coverage targets: `src/api.ts`, `src/compute.ts`, `src/utils/**/*.ts`, `server.ts`, `src/components/**/*.tsx`, `src/hooks/**/*.{ts,tsx}`, `src/db/web.ts`, `src/db/repository.ts`, `src/context/AppContext.tsx`. Out of scope: `src/db/schema.ts`, `queries.ts`, `drizzle-server.ts`, `drizzle-native.ts`, `init.ts` (declarative/glue, exercised indirectly by integration tests), `src/db/native.ts` (Capacitor-only connection/upgrade/import code, not exercised by this app's test suite; its reads and writes are the repository, tested in `tests/unit/repository.test.ts`).
 

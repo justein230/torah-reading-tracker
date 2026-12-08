@@ -18,5 +18,5 @@
     "types": ["vitest/globals"]
   },
   "include": ["src/**/*", "tests/**/*", "scripts/**/*"],
-  "exclude": ["node_modules", "dist", "server.js", "electron/main.js"]
+  "exclude": ["node_modules", "dist"]
 }

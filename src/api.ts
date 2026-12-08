@@ -1,6 +1,7 @@
 import type { RawRow, MappedRow, RawOccasionAliyahRow, MappedOccasionAliyah, RawSpecialReadingRow, SpecialReadingRecord, RawWeekdayAliyahRow, MappedWeekdayAliyah, RawHosafahRow, MappedHosafah } from './types/index.js';
 
 import { localDateStr, yearOf } from './utils/dates.js';
+import { NO_OVERLAP } from './constants.js';
 
 // Called fresh by every mapper. Components that render by date use the useToday() hook instead.
 export const getTodayStr = (): string => localDateStr();
@@ -29,8 +30,6 @@ export function mapRow(r: RawRow): MappedRow {
   const orig        = r.orig || '';
   const directOrig  = r.direct_orig || '';
   const doubleDates = r.double_dates ? r.double_dates.split(',') : [];
-  const partialOrig = '';
-  const futurePartialOrig = '';
   const futDates  = r.fut ? r.fut.split(',') : [];
   const today        = getTodayStr();
   const { isRead, isReadPast, isReadFuture } = deriveReadState(orig, today);
@@ -44,7 +43,7 @@ export function mapRow(r: RawRow): MappedRow {
     pseukim: r.pseukim,
     chapterStart: r.chapter_start ?? -1, verseStart: r.verse_start ?? -1,
     chapterEnd: r.chapter_end ?? -1,     verseEnd: r.verse_end ?? -1,
-    orig, directOrig, doubleDates, partialOrig, futurePartialOrig, isCoveredPast: false, futDates, isRead, isReadPast, isReadFuture, hasFuture,
+    orig, directOrig, doubleDates, ...NO_OVERLAP, futDates, isRead, isReadPast, isReadFuture, hasFuture,
     isFuture: isReadFuture, /* alias for isReadFuture; consistent with isFuture on calendar/log entries */
     isReread: false,        /* base rows are never re-reads; synthetic calendar/log entries override this */
     yearRead, futureYear, allYears,
@@ -78,7 +77,7 @@ export function mapOccasionAliyahRow(r: RawOccasionAliyahRow): MappedOccasionAli
     orig, allDates: r.all_dates ? r.all_dates.split(',') : [],
     readCount: r.read_count || 0, isRead, isReadPast, isReadFuture,
     hasFuture: isReadPast && (r.all_dates ? r.all_dates.split(',') : []).some(d => d > today),
-    partialOrig: '', futurePartialOrig: '', isCoveredPast: false,
+    ...NO_OVERLAP,
   };
 }
 
@@ -127,7 +126,7 @@ export function mapWeekdayAliyahRow(r: RawWeekdayAliyahRow): MappedWeekdayAliyah
     readingId: r.reading_id,
     isReadPast, isReadFuture,
     hasFuture: isReadPast && allDates.some(d => d > today),
-    partialOrig: '', futurePartialOrig: '', isCoveredPast: false,
+    ...NO_OVERLAP,
     location: r.location,
     note: r.note,
   };
@@ -158,7 +157,7 @@ export function mapHosafahRow(r: RawHosafahRow): MappedHosafah {
     occasion: r.occasion,
     occasionEn: r.occasion_en,
     isReadPast, isReadFuture,
-    partialOrig: '', futurePartialOrig: '', isCoveredPast: false,
+    ...NO_OVERLAP,
   };
 }
 

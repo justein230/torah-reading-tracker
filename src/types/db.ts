@@ -186,12 +186,12 @@ export interface SessionIds {
 }
 
 export interface AuthStatus {
+  canWrite: boolean;
   authMode: 'password' | 'header' | 'none';
   insecureConfig: boolean;
 }
 
 export interface DbApi {
-  fetchCanWrite: () => Promise<boolean>;
   fetchAuthStatus: () => Promise<AuthStatus>;
   login: (password: string) => Promise<boolean>;
   logout: () => Promise<void>;

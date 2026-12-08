@@ -1,3 +1,5 @@
+import { MAFTIR_ALIYAH } from '../constants.js';
+
 export const ALIYOT_SQL = `
   SELECT
     s.name  AS sefer,
@@ -12,7 +14,7 @@ export const ALIYOT_SQL = `
     a.chapter_end,
     a.verse_end,
     ROUND(CAST(a.pseukim AS REAL) /
-          (SELECT SUM(pseukim) FROM aliyot WHERE aliyah != 8) * 100, 6) AS pct,
+          (SELECT SUM(pseukim) FROM aliyot WHERE aliyah != ${MAFTIR_ALIYAH}) * 100, 6) AS pct,
     COALESCE(
       -- direct standard/double-parsha reading of this aliyah
       (SELECT date_read FROM readings

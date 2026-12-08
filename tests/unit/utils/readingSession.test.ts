@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  collectSessionRecords, sessionSize, sessionIds, buildSessionSections, sessionDetails, initialPicks,
+  collectSessionRecords, sessionIds, buildSessionSections, sessionDetails, initialPicks,
   diffSession, editKeepsAnAliyah, type SessionRecords, type SectionLookups, type SessionEdit,
 } from '../../../src/utils/readingSession.js';
 import { makeRow, makeOA, makeWA, makeSpecial, makeHosafah, makeReading } from '../../helpers/fixtures.js';
@@ -56,7 +56,6 @@ describe('collectSessionRecords', () => {
   it('gathers a Shabbat morning: the parsha, its holiday maftir and hosafot, but not Mincha', () => {
     const s = collectSessionRecords(SHABBAT, 'morning', sources);
     expect(sessionIds(s)).toEqual({ readings: [1], special: [3], weekday: [], hosafot: [6] });
-    expect(sessionSize(s)).toBe(3);
   });
 
   it('gathers a Shabbat Mincha: weekday aliyot and a "(Mincha)" holiday reading, never the parsha', () => {

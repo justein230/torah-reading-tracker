@@ -1,7 +1,7 @@
 import { MultiSelect, TextInput, Button, Group, Text } from '@mantine/core';
 import { DateField } from './shared/DateField.js';
 import { LocationField } from './shared/LocationField.js';
-import type { SessionEditState } from '../hooks/useReadingCrud.js';
+import type { SessionEditState } from '../hooks/useSessionEdit.js';
 
 const MIXED = 'Differs between aliyot — leave blank to keep each';
 

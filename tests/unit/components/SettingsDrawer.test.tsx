@@ -67,7 +67,7 @@ beforeEach(() => {
   confirmCallback = null;
   platform.native = false;
   notificationsShow.mockClear();
-  fetchAuthStatus.mockResolvedValue({ authMode: 'password', insecureConfig: false } satisfies AuthStatus);
+  fetchAuthStatus.mockResolvedValue({ canWrite: false, authMode: 'password', insecureConfig: false } satisfies AuthStatus);
   Object.defineProperty(globalThis, 'location', {
     value: { ...globalThis.location, reload: vi.fn() },
     writable: true,
@@ -118,8 +118,8 @@ describe('SettingsDrawer — login', () => {
 
   it('shows an error on incorrect password and does not refresh canWrite', async () => {
     login.mockResolvedValue(false);
-    const refreshCanWrite = vi.fn();
-    setCtx({ canWrite: false, refreshCanWrite });
+    const refreshAuthStatus = vi.fn();
+    setCtx({ canWrite: false, refreshAuthStatus });
     renderWithProviders(<SettingsDrawer opened onClose={vi.fn()} />);
     await screen.findByText('Log in');
 
@@ -127,20 +127,20 @@ describe('SettingsDrawer — login', () => {
     fireEvent.click(screen.getByText('Log in'));
 
     await screen.findByText('Incorrect password');
-    expect(refreshCanWrite).not.toHaveBeenCalled();
+    expect(refreshAuthStatus).not.toHaveBeenCalled();
   });
 
   it('logs in successfully and refreshes canWrite', async () => {
     login.mockResolvedValue(true);
-    const refreshCanWrite = vi.fn();
-    setCtx({ canWrite: false, refreshCanWrite });
+    const refreshAuthStatus = vi.fn();
+    setCtx({ canWrite: false, refreshAuthStatus });
     renderWithProviders(<SettingsDrawer opened onClose={vi.fn()} />);
     await screen.findByText('Log in');
 
     fireEvent.change(screen.getByLabelText('Admin password'), { target: { value: 'right' } });
     fireEvent.click(screen.getByText('Log in'));
 
-    await waitFor(() => expect(refreshCanWrite).toHaveBeenCalled());
+    await waitFor(() => expect(refreshAuthStatus).toHaveBeenCalled());
     expect(login).toHaveBeenCalledWith('right');
   });
 });
@@ -225,14 +225,14 @@ describe('SettingsDrawer — writable actions', () => {
   });
 
   it('calls logout and refreshes canWrite', async () => {
-    const refreshCanWrite = vi.fn();
-    setCtx({ canWrite: true, refreshCanWrite });
+    const refreshAuthStatus = vi.fn();
+    setCtx({ canWrite: true, refreshAuthStatus });
     renderWithProviders(<SettingsDrawer opened onClose={vi.fn()} />);
     await screen.findByText('Log out');
 
     fireEvent.click(screen.getByText('Log out'));
     await waitFor(() => expect(logout).toHaveBeenCalled());
-    expect(refreshCanWrite).toHaveBeenCalled();
+    expect(refreshAuthStatus).toHaveBeenCalled();
   });
 
   it('shows an error message when change-password fails', async () => {

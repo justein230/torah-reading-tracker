@@ -52,7 +52,7 @@ torah/
 │   │   ├── drizzle-native.ts  # Capacitor SQLite Drizzle instance (mobile)
 │   │   ├── init.ts       # Runs migrations + seed on startup
 │   │   └── queries.ts    # Raw SQL query strings for complex reads
-│   ├── utils/            # Utility modules (sedra, sedra-parse, details-utils, ip, etc.)
+│   ├── utils/            # Utility modules (sedra, sedra-parse, details-utils, etc.)
 │   ├── data/            # Baked data (sedraCache.ts — parsha dates, generated)
 │   ├── api.ts            # Fetch helpers and row mapper
 │   ├── compute.ts        # Pure computation helpers (forecasts, stats)
@@ -74,10 +74,9 @@ torah/
 ├── server.ts             # Express API server
 ├── drizzle.config.ts     # Drizzle Kit configuration
 ├── Dockerfile            # Multi-stage build for the Docker deployment
-├── docker-compose.yml    # Local/self-host Compose config (builds the image)
-├── torah-api.service     # systemd unit file (bare-Node deployment)
+├── docker-compose.yml    # Local/self-host Compose config (uses the published image)
 ├── build-all.sh          # Cross-platform Electron packaging script (Windows/Mac/Linux)
-└── deploy.sh             # Deployment script (Docker by default, or DEPLOY_MODE=systemd)
+└── deploy.sh             # Pulls the latest image and restarts the container
 ```
 
 ## Database

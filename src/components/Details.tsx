@@ -8,6 +8,7 @@ import { SortButtons } from './shared/ToggleButtons.js';
 import { useApp } from '../context/AppContext.js';
 import { fmtDate, hex } from '../utils/format.js';
 import { useAliyahTooltip, AliyahTooltip, isTouch, type CellHandlers } from './AliyahTooltip.js';
+import { MAFTIR_ALIYAH } from '../constants.js';
 import type { MappedRow } from '../types/index.js';
 
 interface AliyahDotProps {
@@ -113,9 +114,9 @@ export default function Details() {
               });
 
               const partialCount = p.rows.filter(r => r.partialOrig && !r.isReadPast).length;
-              const maftirRow = allRows.find(r => r.parsha === p.parsha && Number(r.aliyah) === 8);
+              const maftirRow = allRows.find(r => r.parsha === p.parsha && Number(r.aliyah) === MAFTIR_ALIYAH);
               const maftirDot = (
-                <AliyahDot key={8} color={color} isRead={p.readSet.has(8)} hasFut={p.hasFutureSet.has(8)} row={maftirRow}
+                <AliyahDot key={MAFTIR_ALIYAH} color={color} isRead={p.readSet.has(MAFTIR_ALIYAH)} hasFut={p.hasFutureSet.has(MAFTIR_ALIYAH)} row={maftirRow}
                   showTip={showTip} handlers={handlers} />
               );
 

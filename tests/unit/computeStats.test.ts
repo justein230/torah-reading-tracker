@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { computeStats, estimateCompletion, countPseukim, computeRing, effectivePseukimOf, committedPseukimOf, remainingPseukim, datedSpecialReads, pairAliyahState, isAliyahRead, isAliyahPartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows, PAIR_MAFTIR } from '../../src/compute.js';
+import { computeStats, estimateCompletion, countPseukim, computeRing, effectivePseukimOf, committedPseukimOf, remainingPseukim, datedSpecialReads, pairAliyahState, isAliyahRead, isAliyahPartial, countReadAliyot, computePairTotalPseukim, computePairReadPseukim, pairCoveringRows } from '../../src/compute.js';
+import { MAFTIR_ALIYAH } from '../../src/constants.js';
 import { makeWA, makeHosafah } from '../helpers/fixtures.js';
 import type { MappedRow, MappedOccasionAliyah, MappedHosafah, Filters } from '../../src/types/index.js';
 
@@ -936,7 +937,7 @@ describe('countReadAliyot / computePairTotalPseukim / computePairReadPseukim', (
 
   it('a read maftir (combined aliyah 8) never adds to the counted aliyot or pseukim', () => {
     const seventh = { 7: [makeRow({ combinedAliyah: 7, pseukim: 11, directOrig: '2024-01-01', isReadPast: true })] };
-    const withMaftir = { ...seventh, [PAIR_MAFTIR]: [makeRow({ combinedAliyah: PAIR_MAFTIR, pseukim: 5, directOrig: '2024-01-01', isReadPast: true })] };
+    const withMaftir = { ...seventh, [MAFTIR_ALIYAH]: [makeRow({ combinedAliyah: MAFTIR_ALIYAH, pseukim: 5, directOrig: '2024-01-01', isReadPast: true })] };
     expect(countReadAliyot(withMaftir, DP_ALIYOT)).toBe(countReadAliyot(seventh, DP_ALIYOT));
     expect(computePairTotalPseukim(withMaftir, DP_ALIYOT)).toBe(11);
     expect(computePairReadPseukim(withMaftir, DP_ALIYOT)).toBe(11);
@@ -945,10 +946,10 @@ describe('countReadAliyot / computePairTotalPseukim / computePairReadPseukim', (
 
 describe('pairCoveringRows', () => {
   it('gives the maftir combined aliyah 7\'s rows, and every other aliyah none', () => {
-    const pairRows = { 6: [makeRow({ combinedAliyah: 6 })], 7: [makeRow({ combinedAliyah: 7 })], [PAIR_MAFTIR]: [makeRow({ combinedAliyah: PAIR_MAFTIR })] };
-    expect(pairCoveringRows(pairRows, PAIR_MAFTIR)).toBe(pairRows[7]);
+    const pairRows = { 6: [makeRow({ combinedAliyah: 6 })], 7: [makeRow({ combinedAliyah: 7 })], [MAFTIR_ALIYAH]: [makeRow({ combinedAliyah: MAFTIR_ALIYAH })] };
+    expect(pairCoveringRows(pairRows, MAFTIR_ALIYAH)).toBe(pairRows[7]);
     expect(pairCoveringRows(pairRows, 7)).toEqual([]);
-    expect(pairCoveringRows({}, PAIR_MAFTIR)).toEqual([]);
+    expect(pairCoveringRows({}, MAFTIR_ALIYAH)).toEqual([]);
   });
 });
 

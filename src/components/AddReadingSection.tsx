@@ -1,7 +1,7 @@
 import { Text } from '@mantine/core';
 import { CollapsibleRow } from './shared/CollapsibleRow.js';
 import { AddReadingForm } from './AddReadingForm.js';
-import { useAddReading } from '../hooks/useReadingCrud.js';
+import { useAddReading } from '../hooks/useAddReading.js';
 
 interface AddReadingSectionProps {
   /** Reloads the Reading Log's records after a save, so the new reading gets its edit/delete controls. */

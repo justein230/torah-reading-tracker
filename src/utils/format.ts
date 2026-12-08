@@ -1,4 +1,5 @@
 import { localDateStr } from './dates.js';
+import { MAFTIR_ALIYAH } from '../constants.js';
 
 /** Whole days between two 'YYYY-MM-DD' strings. Parses both via UTC so the result is the same regardless of the host machine's timezone. */
 export function daysBetween(fromStr: string, toStr: string): number {
@@ -75,7 +76,7 @@ export function toDateStr(date: Date | string | null): string {
 }
 
 export function fmtAliyah(a: string | number, short = false): string {
-  if (Number(a) === 8 || a === 'M') return short ? 'M' : 'Maftir';
+  if (Number(a) === MAFTIR_ALIYAH || a === 'M') return short ? 'M' : 'Maftir';
   if (a === 'hosafah') return 'Hosafah';
   return short ? String(a) : `Aliyah ${a}`;
 }
@@ -85,7 +86,7 @@ export function fmtAliyah(a: string | number, short = false): string {
  * occasion readings) is מפטיר and a hosafah is הוספה.
  */
 export function fmtAliyahHebrew(a: string | number): string {
-  if (Number(a) === 8 || a === 'M') return 'מפטיר';
+  if (Number(a) === MAFTIR_ALIYAH || a === 'M') return 'מפטיר';
   if (a === 'hosafah') return 'הוספה';
   return `עליה ${a}`;
 }

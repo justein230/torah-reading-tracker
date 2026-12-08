@@ -5,10 +5,10 @@ import { NO_HOLIDAY_DATES } from '../utils/occasionDates.js';
 // ── fetch helpers ────────────────────────────────────────────────────────────
 // Every function below is a thin wrapper around one of these four shapes:
 // plain GET, a mutation that returns JSON on success, a mutation whose success
-// body is ignored (void), and a DELETE that reports a fixed error message.
+// body is ignored (void), and a DELETE.
 //
-// mutateJson/mutateVoid/del are where every CUD call in the app funnels through, so
-// logging attempt/outcome here alone covers postReading/putReading/deleteReading and all
+// send() is where every CUD call in the app funnels through, so
+// logging attempt/outcome there alone covers postReading/putReading/deleteReading and all
 // special/weekday/hosafah variants below, without instrumenting each call site.
 
 // Throws on a failed response, so an error body is never mistaken for data.
@@ -23,10 +23,12 @@ async function getJson<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-// Sends the JSON body and logs the outcome; throws the server's `{ detail }` (or the fallback) on failure.
+// Sends the JSON body, if there is one, and logs the outcome; throws the server's `{ detail }` (or
+// the fallback) on failure.
 async function send(path: string, method: string, body: unknown, fallback: string): Promise<Response> {
   logEvent('debug', 'mutation', `${method} ${path}`, { body });
-  const res = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const json = body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const res = await fetch(path, { method, ...json });
   if (!res.ok) {
     const detail = await res.json().catch(() => ({ detail: fallback }));
     logEvent('warn', 'mutation', `${method} ${path} failed`, { status: res.status, detail });
@@ -43,26 +45,14 @@ async function mutateVoid(path: string, method: string, body: unknown, fallback:
   await send(path, method, body, fallback);
 }
 
-async function del(path: string, fallback: string): Promise<void> {
-  logEvent('debug', 'mutation', `DELETE ${path}`);
-  const res = await fetch(path, { method: 'DELETE' });
-  if (!res.ok) {
-    logEvent('warn', 'mutation', `DELETE ${path} failed`, { status: res.status });
-    throw Object.assign(new Error(fallback), { detail: fallback });
-  }
-  logEvent('info', 'mutation', `DELETE ${path} ok`, { status: res.status });
-}
+const del = (path: string, fallback: string): Promise<void> => mutateVoid(path, 'DELETE', undefined, fallback);
 
 // ── reading catalog / stats ───────────────────────────────────────────────────
 
-export async function fetchCanWrite(): Promise<boolean> {
-  return fetch('/api/can-write').then(r => r.json()).then(r => r.canWrite).catch(() => false);
-}
-
 export async function fetchAuthStatus(): Promise<AuthStatus> {
   return fetch('/api/can-write').then(r => r.json())
-    .then(r => ({ authMode: r.authMode, insecureConfig: r.insecureConfig }))
-    .catch(() => ({ authMode: 'password' as const, insecureConfig: false }));
+    .then(r => ({ canWrite: r.canWrite, authMode: r.authMode, insecureConfig: r.insecureConfig }))
+    .catch(() => ({ canWrite: false, authMode: 'password' as const, insecureConfig: false }));
 }
 
 export async function login(password: string): Promise<boolean> {

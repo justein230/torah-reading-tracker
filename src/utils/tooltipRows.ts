@@ -1,6 +1,7 @@
 import { fmtDate, fmtAliyah, fmtPct } from './format.js';
 import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, SeferMeta, TipData, TipRow } from '../types/index.js';
 import { pairAliyahState } from '../compute.js';
+import { MAFTIR_ALIYAH } from '../constants.js';
 
 // Pure builders for the aliyah tooltip: each takes a mapped record (plus whatever lookup it needs)
 // and returns the whole TipData, so the content can be tested without a DOM. The hook in
@@ -97,7 +98,7 @@ export function doublePairTip(cell: DoublePairCell, tlit: Record<string, string>
   const last  = rows.at(-1);
   const tipRows: TipRow[] = [
     { k: 'Double Parsha',      hebrew: pairNameHeb, suffix: ` (${pairNameEn})` },
-    { k: 'Aliyah',             v: combinedAliyahNum === 8 ? fmtAliyah(combinedAliyahNum) : combinedAliyahNum },
+    { k: 'Aliyah',             v: combinedAliyahNum === MAFTIR_ALIYAH ?fmtAliyah(combinedAliyahNum) : combinedAliyahNum },
     { k: 'Pseukim',            v: aliyahPseukim },
     { k: '% of Double Parsha', v: pairTotalPseukim ? fmtPct(aliyahPseukim, pairTotalPseukim, 1) + '%' : '—' },
     { k: '% of Torah',         v: `${torahPct}%` },

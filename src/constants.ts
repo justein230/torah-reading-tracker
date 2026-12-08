@@ -2,7 +2,16 @@
 export const WHATIF_DOCK_BREAKPOINT = 'md';
 export const WHATIF_DOCK_WIDTH = 480;
 
-export const TABS: string[] = ['overview', 'grid', 'log', 'details', 'calendar'];
+/**
+ * The maftir's aliyah number. In a double parsha, combined aliyah 8 is the maftir: the second
+ * parsha's own, always inside combined aliyah 7.
+ */
+export const MAFTIR_ALIYAH = 8;
+
+/** A mapped reading before enrichment marks what other readings overlap it. */
+export const NO_OVERLAP = { partialOrig: '', futurePartialOrig: '', isCoveredPast: false } as const;
+
+export const TABS: string[] =['overview', 'grid', 'log', 'details', 'calendar'];
 
 /* Ring/chart accent colors — must be hex because Chart.js and SVG strokes can't read CSS vars */
 export const RING_PSEUKIM  = '#38BDF8'; /* matches --accent  in global.css */

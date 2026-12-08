@@ -186,12 +186,8 @@ function isAuthenticated(req: express.Request): boolean {
     : hasValidSession(req);
 }
 
-function canWriteFor(req: express.Request): boolean {
-  return isAuthenticated(req);
-}
-
 function privateOnly(req: express.Request, res: express.Response, next: express.NextFunction) {
-  if (canWriteFor(req)) return next();
+  if (isAuthenticated(req)) return next();
   res.status(403).json({ detail: 'Forbidden' });
 }
 
@@ -336,13 +332,9 @@ app.get('/api/hebcal/lookup', async (req, res) => {
   }
 });
 
-app.get('/', (_req, res) => {
-  res.sendFile(path.join(PROJECT_ROOT, 'dist', 'index.html'));
-});
-
 app.get('/api/can-write', (req, res) => {
   res.json({
-    canWrite: canWriteFor(req),
+    canWrite: isAuthenticated(req),
     authMode: AUTH_MODE,
     insecureConfig: INSECURE_CONFIG,
   });
@@ -492,7 +484,7 @@ app.delete('/api/readings/hosafot/:id', async (req, res) => {
 
 app.get('/api/calendar.ics', async (_req, res) => {
   try {
-    const ics = await buildCalendarFeed(rawDb);
+    const ics = await buildCalendarFeed(repo);
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
     res.setHeader('Content-Disposition', 'inline; filename="torah-readings.ics"');
     res.send(ics);
