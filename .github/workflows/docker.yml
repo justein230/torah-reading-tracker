@@ -25,10 +25,12 @@ jobs:
         with:
           fetch-depth: 0    # full history so the main-ancestry check below can see origin/main
 
+      # Scripts read the tag from $GITHUB_REF_NAME. A ${{ }} expression is pasted into the
+      # script before it runs, so a crafted tag name could run commands.
       - name: Validate tag format
         run: |
-          [[ "${{ github.ref_name }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(dev|qa)\.[0-9]+)?$ ]] || {
-            echo "::error::Tag ${{ github.ref_name }} must look like vX.Y.Z, vX.Y.Z-qa.N or vX.Y.Z-dev.N."
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(dev|qa)\.[0-9]+)?$ ]] || {
+            echo "::error::Tag $GITHUB_REF_NAME must look like vX.Y.Z, vX.Y.Z-qa.N or vX.Y.Z-dev.N."
             exit 1
           }
 
@@ -38,8 +40,8 @@ jobs:
         if: ${{ !contains(github.ref_name, '-') }}
         run: |
           git fetch origin main
-          git merge-base --is-ancestor "${{ github.sha }}" origin/main || {
-            echo "::error::Tag ${{ github.ref_name }} (${{ github.sha }}) is not on main — refusing to publish a release image from another branch."
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "::error::Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on main — refusing to publish a release image from another branch."
             exit 1
           }
 
@@ -58,18 +60,18 @@ jobs:
       - uses: actions/checkout@v7
 
       - &ghcr-login
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550   # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}   # built-in, no secret to create
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
 
       # Used here for the OCI labels and in docker-merge for the tags.
       - &meta
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302   # v6.2.0
         with:
           images: ${{ env.IMAGE }}
           flavor: latest=false
@@ -80,7 +82,7 @@ jobs:
             type=raw,value=dev,enable=${{ contains(github.ref_name, '-dev.') }}
 
       - id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
         with:
           context: .
           platforms: ${{ matrix.platform }}
@@ -117,7 +119,7 @@ jobs:
 
       - *ghcr-login
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
 
       - *meta
 
@@ -129,7 +131,9 @@ jobs:
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             $(printf "$IMAGE@sha256:%s " *)
 
-      - run: docker buildx imagetools inspect "$IMAGE:${{ steps.meta.outputs.version }}"
+      - run: docker buildx imagetools inspect "$IMAGE:$VERSION"
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
 
   # Uncomment to enable automatic deployment over SSH (mirrors the Woodpecker deploy step).
   # deploy:

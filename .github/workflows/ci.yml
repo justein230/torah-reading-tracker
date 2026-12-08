@@ -35,6 +35,7 @@ jobs:
       # the package, so it loads straight after an --ignore-scripts install.
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
 
   docker:

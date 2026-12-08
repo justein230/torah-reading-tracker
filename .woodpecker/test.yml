@@ -11,4 +11,5 @@ steps:
     commands:
       - npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - npm run typecheck
+      - npm run lint
       - npm test

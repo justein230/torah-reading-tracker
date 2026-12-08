@@ -10,6 +10,8 @@ depends_on:
   - test
 
 steps:
+  # Here `latest` is the newest commit on main. On GHCR (.github/workflows/docker.yml)
+  # it is the newest stable release.
   - name: docker-build-push
     when:
       - branch: main
