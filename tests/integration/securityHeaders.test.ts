@@ -15,8 +15,9 @@ afterAll(() => {
 });
 
 describe('security headers', () => {
-  // An API response, a static file and a refusal. (Express puts its own, stricter CSP on a 404.)
-  it.each(['/api/can-write', '/favicon.svg', '/api/export/db'])('are sent with %s', async url => {
+  // A normal response and a refusal. No static file: dist/ only exists after a build, and tests run
+  // without one. (The headers middleware is registered ahead of express.static.)
+  it.each(['/api/can-write', '/api/export/db'])('are sent with %s', async url => {
     const res = await request(app).get(url);
     expect(res.headers['content-security-policy']).toContain("default-src 'self'");
     expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
