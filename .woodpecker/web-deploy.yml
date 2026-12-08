@@ -4,8 +4,8 @@ when:
   - event: cron
   - event: tag
 
-# The tests live in test.yml (also shared with ios-deploy.yml). This is a workflow-level
-# dependency; the step-level one mentioned below is a different key.
+# The tests live in test.yml (also shared with ios-deploy.yml and android-deploy.yml). This is a
+# workflow-level dependency; the step-level one mentioned below is a different key.
 depends_on:
   - test
 

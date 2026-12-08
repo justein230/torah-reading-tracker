@@ -78,5 +78,30 @@ prerelease versions (`-dev.N`, `-qa.N`); debug builds take them, with the releas
 
 ## Later releases
 
-Bump the version, run `npm run android:release`, upload the new `.aab` to a track, add release
-notes, and roll out.
+Bump the version, then either deploy from Woodpecker (below) or run `npm run android:release` and
+upload the new `.aab` to a track by hand. Add release notes and roll out in Play Console.
+
+## Automated release (Woodpecker)
+
+Press **Deploy** on a pipeline and enter the environment `play-internal`.
+`.woodpecker/android-deploy.yml` runs the tests, builds the signed bundle on a Linux x86_64 agent
+with `npm run android:release`, and uploads it to the **internal testing** track. Promote it to
+other tracks in Play Console. The build image is about 3 GB, so an agent's first run is slow.
+
+### One-time setup
+
+The app must already have had its first upload by hand (above).
+
+1. In Google Cloud, enable the **Google Play Android Developer API**, create a service account and
+   download its JSON key.
+2. In Play Console → **Users and permissions**, invite the service account's email address with
+   permission to release this app to testing tracks.
+3. Add these Woodpecker secrets, allowed on the `deployment` event:
+
+   | Secret                      | Value                                                |
+   | --------------------------- | ---------------------------------------------------- |
+   | `android_keystore_base64`   | output of `base64 -w0 <path to the upload keystore>` |
+   | `android_keystore_password` | `storePassword` from `android/keystore.properties`   |
+   | `android_key_alias`         | `keyAlias` from the same file                        |
+   | `android_key_password`      | `keyPassword` from the same file                     |
+   | `play_service_account_json` | full contents of the JSON key                        |

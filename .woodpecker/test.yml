@@ -3,7 +3,7 @@ when:
   - event: manual
   - event: cron
   - event: tag
-  - event: deployment   # ios-deploy.yml waits for this workflow
+  - event: deployment   # ios-deploy.yml and android-deploy.yml wait for this workflow
 
 steps:
   - name: test

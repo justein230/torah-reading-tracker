@@ -1,0 +1,81 @@
+# Started by hand: press "Deploy" on a pipeline in Woodpecker and choose the environment
+# `play-internal`. The tests (test.yml) run first; if they pass, this builds the signed Android
+# app and uploads it to Google Play's internal testing track.
+#
+# Needs the secrets android_keystore_base64, android_keystore_password, android_key_alias,
+# android_key_password (the upload key) and play_service_account_json, allowed on the
+# `deployment` event. See docs/ANDROID_RELEASE.md.
+# Workflow-level `when` has no `environment` filter, so match the deploy target by expression.
+when:
+  - event: deployment
+    evaluate: 'CI_PIPELINE_DEPLOY_TARGET == "play-internal"'
+
+# Waits for the workflow in test.yml. Not a step-level depends_on, which would run steps in parallel.
+depends_on:
+  - test
+
+# Keeps this off the Mac agent. The Android build tools for Linux are x86_64 only.
+labels:
+  platform: linux/amd64
+
+steps:
+  # Prerelease versions (vX.Y.Z-dev.N / -qa.N) can't be Play version codes. `android:release`
+  # refuses them too, but this fails before the large build image is pulled.
+  - name: check-version
+    image: node:26-slim
+    commands:
+      - |
+        version=$(node -p "require('./package.json').version")
+        echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+          || { echo "Version $version is a prerelease; only stable versions go to Google Play"; exit 1; }
+
+  # The image already has JDK 21, the Android SDK, Node 26 and fastlane.
+  - name: build
+    image: cimg/android:2026.11.4-node
+    environment:
+      ANDROID_KEYSTORE_BASE64:
+        from_secret: android_keystore_base64
+      ANDROID_KEYSTORE_PASSWORD:
+        from_secret: android_keystore_password
+      ANDROID_KEY_ALIAS:
+        from_secret: android_key_alias
+      ANDROID_KEY_PASSWORD:
+        from_secret: android_key_password
+    commands:
+      # The image runs as `circleci`, but the cloned workspace belongs to root.
+      - export HOME=/home/circleci
+      - sudo chown -R circleci .
+      - npm ci --ignore-scripts
+      - |
+        keydir=$(mktemp -d)
+        trap 'rm -rf "$keydir" android/keystore.properties' EXIT
+        printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keydir/upload.jks"
+        printf '%s\n' \
+          "storeFile=$keydir/upload.jks" \
+          "storePassword=$ANDROID_KEYSTORE_PASSWORD" \
+          "keyAlias=$ANDROID_KEY_ALIAS" \
+          "keyPassword=$ANDROID_KEY_PASSWORD" > android/keystore.properties
+        npm run android:release
+
+  - name: upload-play
+    image: cimg/android:2026.11.4-node
+    environment:
+      PLAY_SERVICE_ACCOUNT_JSON:
+        from_secret: play_service_account_json
+    commands:
+      - export HOME=/home/circleci
+      - |
+        keydir=$(mktemp -d)
+        trap 'rm -rf "$keydir"' EXIT
+        printf '%s\n' "$PLAY_SERVICE_ACCOUNT_JSON" > "$keydir/play.json"
+        # Only the bundle: the store listing is still edited by hand in Play Console.
+        fastlane supply \
+          --aab android/app/release/torah-*.aab \
+          --package_name com.justein.torahtracker \
+          --track internal \
+          --json_key "$keydir/play.json" \
+          --skip_upload_apk true \
+          --skip_upload_metadata true \
+          --skip_upload_changelogs true \
+          --skip_upload_images true \
+          --skip_upload_screenshots true
