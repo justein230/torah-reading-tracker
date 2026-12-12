@@ -17,6 +17,12 @@ on:
   # pull_request_target, so fork PRs stay on a read-only token with no secrets.
   workflow_dispatch:      # replaces Woodpecker "event: manual"
 
+# GitHub can receive the same tag from the Gitea mirror twice, which starts two identical
+# runs that would both publish. Keep only the newest run for each ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 # Least privilege by default: every job gets a read-only token unless it explicitly
 # opts into more (only the docker and electron calls do).
 permissions:
@@ -54,3 +60,11 @@ jobs:
     uses: ./.github/workflows/electron.yml
     permissions:
       contents: write     # electron-builder creates the GitHub Release and uploads assets
+    # A reusable workflow only sees the secrets its caller passes (macOS signing and notarization).
+    secrets:
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
