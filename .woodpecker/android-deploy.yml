@@ -68,8 +68,11 @@ steps:
         keydir=$(mktemp -d)
         trap 'rm -rf "$keydir"' EXIT
         printf '%s\n' "$PLAY_SERVICE_ACCOUNT_JSON" > "$keydir/play.json"
+        version=$(node -p "require('./package.json').version")
         # Only the bundle: the store listing is still edited by hand in Play Console.
+        # `--version_name` is the title of the release in Play Console.
         fastlane supply \
+          --version_name "Torah Reading Tracker v$version" \
           --aab android/app/release/torah-*.aab \
           --package_name com.justein.torahtracker \
           --track internal \
