@@ -30,9 +30,14 @@ linux:
   syncDesktopName: true
 mac:
   target: dmg
-  identity: "-"        # ad-hoc sign — no Developer ID cert needed
-  hardenedRuntime: false   # ad-hoc sig lacks a Team ID; hardened runtime + Electron's
-                            # Apple-signed frameworks would otherwise fail library validation
+  # Signed with the Developer ID Application cert from CSC_LINK / CSC_KEY_PASSWORD, then notarized
+  # and stapled using the App Store Connect API key (APPLE_API_KEY, APPLE_API_KEY_ID,
+  # APPLE_API_ISSUER) and APPLE_TEAM_ID. See docs/MAC_RELEASE.md. Non-tag CI builds turn both
+  # off from the command line (see .github/workflows/electron.yml).
+  hardenedRuntime: true    # required for notarization
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: true
 dmg:
   writeUpdateInfo: false   # skip generating the .blockmap; we don't use electron-updater
 win:

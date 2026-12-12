@@ -63,6 +63,9 @@ jobs:
     needs: [verify-main]
     if: always() && (needs.verify-main.result == 'success' || needs.verify-main.result == 'skipped')
     runs-on: macos-latest
+    timeout-minutes: 45   # notarization waits on Apple and can take a while
+    env:
+      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -71,10 +74,29 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts   # better-sqlite3 13+ ships its N-API prebuilds; nothing to compile
       - run: node scripts/build-electron.mjs
+      - name: Write notarization API key
+        if: env.IS_TAG == 'true'
+        env:
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
       - name: Package and publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --mac "-c.releaseInfo.releaseName=$GITHUB_REF_NAME" --publish ${{ startsWith(github.ref, 'refs/tags/') && 'always' || 'never' }}
+          # Sign and notarize only for tags; other runs build an unsigned DMG without needing secrets.
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ env.IS_TAG == 'true' && 'true' || 'false' }}
+          CSC_LINK: ${{ env.IS_TAG == 'true' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ env.IS_TAG == 'true' && secrets.CSC_KEY_PASSWORD || '' }}
+          APPLE_API_KEY_ID: ${{ env.IS_TAG == 'true' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ env.IS_TAG == 'true' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_TEAM_ID: ${{ env.IS_TAG == 'true' && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          if [ "$IS_TAG" = "true" ]; then
+            npx electron-builder --mac "-c.releaseInfo.releaseName=$GITHUB_REF_NAME" --publish always
+          else
+            npx electron-builder --mac "-c.releaseInfo.releaseName=$GITHUB_REF_NAME" --publish never -c.mac.notarize=false
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
