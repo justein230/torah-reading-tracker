@@ -8,11 +8,18 @@ files:
   - LICENSE
   - dist/**
   - electron/**
-  - dist-server/**
+  - dist-server/server.js
   - drizzle/**
   - seed.db
   - node_modules/**
   - package.json
+  # The frontend (dist/) and server (dist-server/) are bundled, so only two packages are needed at
+  # runtime: better-sqlite3 (native, can't be bundled) and electron-log (electron/main.cjs).
+  - "!**/node_modules/!(better-sqlite3|electron-log)/**"
+  - "!**/node_modules/better-sqlite3/{build,deps,src}/**"
+  - "!**/node_modules/better-sqlite3/binding.gyp"
+  # ${platform} is the build machine's, so each OS has to be packaged on that OS (as CI does).
+  - "!**/node_modules/better-sqlite3/prebuilds/!(${platform}-${arch}).node"
 publish:
   provider: github
   owner: justein230
