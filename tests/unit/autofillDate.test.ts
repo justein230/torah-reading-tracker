@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { pickAutofillDate, shiftDate, weekdayReadingDateFor, weekdayReadingDates,
+import { pickAutofillDate, shiftDate, weekdayReadingDateFor, pickWeekdayAutofillDate,
          weekdaySlotsFor, weekdaySlotsNear } from '../../src/utils/autofillDate.ts';
 
 describe('shiftDate', () => {
@@ -99,21 +99,41 @@ describe('weekdayReadingDateFor', () => {
   });
 });
 
-describe('weekdayReadingDates', () => {
+describe('pickWeekdayAutofillDate', () => {
+  // Shabbat 2026-10-10 → Monday 10-05, Thursday 10-08, previous Shabbat 10-03.
   const none = { morningReadingDates: new Set<string>(), noMinchaDates: new Set<string>() };
+  const shabbatot = ['2025-10-18', '2026-10-17', '2026-10-10'];
+  const pick = (today: string, direction: 'recent' | 'upcoming', blockers = none) =>
+    pickWeekdayAutofillDate(shabbatot, blockers, today, direction);
 
-  it('lists every service of every Shabbat the parsha was read', () => {
-    expect(weekdayReadingDates(['2025-10-18', '2026-10-17'], none))
-      .toEqual(['2025-10-13', '2025-10-16', '2025-10-11', '2026-10-12', '2026-10-15', '2026-10-10']);
+  it('gives Monday even when Mincha is the nearest service', () => {
+    expect(pick('2026-10-01', 'upcoming')).toBe('2026-10-05');
   });
 
-  it('leaves out displaced services', () => {
-    const blockers = { morningReadingDates: new Set(['2026-10-12']), noMinchaDates: new Set(['2026-10-10']) };
-    expect(weekdayReadingDates(['2026-10-17'], blockers)).toEqual(['2026-10-15']);
+  it('stays on a week until its Thursday has passed', () => {
+    expect(pick('2026-10-08', 'upcoming')).toBe('2026-10-05');
+    expect(pick('2026-10-09', 'upcoming')).toBe('2026-10-12');
   });
 
-  it('returns nothing for an unknown parsha', () => {
-    expect(weekdayReadingDates(undefined, none)).toEqual([]);
+  it('gives the latest Monday on or before today in the recent direction', () => {
+    expect(pick('2026-10-07', 'recent')).toBe('2026-10-05');
+    expect(pick('2026-10-04', 'recent')).toBe('2025-10-13');
+  });
+
+  it('uses Thursday, then Mincha, when the earlier services are taken', () => {
+    const monday = { ...none, morningReadingDates: new Set(['2026-10-05']) };
+    expect(pick('2026-10-01', 'upcoming', monday)).toBe('2026-10-08');
+    const both = { ...none, morningReadingDates: new Set(['2026-10-05', '2026-10-08']) };
+    expect(pick('2026-10-01', 'upcoming', both)).toBe('2026-10-03');
+  });
+
+  it('skips a week with every service taken', () => {
+    const blockers = { morningReadingDates: new Set(['2026-10-05', '2026-10-08']), noMinchaDates: new Set(['2026-10-03']) };
+    expect(pick('2026-10-01', 'upcoming', blockers)).toBe('2026-10-12');
+  });
+
+  it('returns undefined for an unknown parsha', () => {
+    expect(pickWeekdayAutofillDate(undefined, none, '2026-10-01', 'upcoming')).toBeUndefined();
   });
 });
 

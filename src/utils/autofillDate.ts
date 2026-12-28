@@ -71,9 +71,27 @@ export function weekdayReadingDateFor(shabbat: string, blockers: WeekdayReadingB
   return weekdaySlotsFor(shabbat, blockers).find(s => !s.displaced)?.date;
 }
 
-/** Every date a parsha's weekday reading can be read on, across every Shabbat it was read. */
-export function weekdayReadingDates(shabbatDates: readonly string[] | undefined, blockers: WeekdayReadingBlockers): string[] {
-  return (shabbatDates ?? []).flatMap(s => weekdaySlotsFor(s, blockers).filter(slot => !slot.displaced).map(slot => slot.date));
+/**
+ * The autofill date for a parsha's weekday reading: picks the week in the chosen direction, then gives
+ * that week's Monday (or the next service in order of preference when Monday is displaced).
+ * `upcoming` stays on a week until its Thursday has passed, so it can give a Monday before `today`.
+ */
+export function pickWeekdayAutofillDate(
+  shabbatDates: readonly string[] | undefined,
+  blockers: WeekdayReadingBlockers,
+  today: string,
+  direction: AutofillDirection,
+): string | undefined {
+  const weeks = (shabbatDates ?? []).flatMap(shabbat => {
+    const open = weekdaySlotsFor(shabbat, blockers).filter(s => !s.displaced).map(s => s.date);
+    const [preferred] = open;
+    if (!preferred) return [];
+    // The date that places this week before or after today.
+    const marker = direction === 'upcoming' ? open.reduce((a, b) => (a > b ? a : b)) : preferred;
+    return [{ marker, preferred }];
+  });
+  const picked = pickAutofillDate(weeks.map(w => w.marker), today, direction);
+  return weeks.find(w => w.marker === picked)?.preferred;
 }
 
 /**
@@ -89,5 +107,5 @@ export function weekdaySlotsNear(
 ): WeekdaySlotDate[] | undefined {
   const weeks = (shabbatDates ?? []).map(s => weekdaySlotsFor(s, blockers));
   const holding = (date: string | undefined) => weeks.find(week => week.some(s => !s.displaced && s.date === date));
-  return holding(selectedDate) ?? holding(pickAutofillDate(weekdayReadingDates(shabbatDates, blockers), today, direction));
+  return holding(selectedDate) ?? holding(pickWeekdayAutofillDate(shabbatDates, blockers, today, direction));
 }

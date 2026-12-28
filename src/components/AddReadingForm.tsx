@@ -6,7 +6,7 @@ import { useApp } from '../context/AppContext.js';
 import { countPseukim } from '../compute.js';
 import { fmtDate, fmtMonthDay, toDateStr } from '../utils/format.js';
 import { getTodayStr } from '../api.js';
-import { pickAutofillDate, weekdayReadingDates, weekdaySlotsNear,
+import { pickAutofillDate, pickWeekdayAutofillDate, weekdaySlotsNear,
          type AutofillDirection, type WeekdayReadingBlockers, type WeekdaySlot } from '../utils/autofillDate.js';
 import { buildGroupedOptions } from '../utils/form-options.js';
 import { weekdayAliyahLabel, occasionAliyahLabel } from '../utils/aliyahOptions.js';
@@ -304,7 +304,6 @@ export function AddReadingForm({
   /** Every date the chosen reading falls on, for the current reading type. */
   const autoFillDatesFor = (sel: Pick<ManageForm, 'parsha' | 'pairId' | 'occasionId'>): readonly string[] | undefined => {
     if (isStandard) return datesByParsha[TLIT[sel.parsha] ?? ''];
-    if (isWeekday)  return weekdayReadingDates(datesByParsha[TLIT[sel.parsha] ?? ''], weekdayBlockers);
     if (isDouble)   return datesByParsha[pairs.find(p => p.id === sel.pairId)?.name_en ?? ''];
     if (isHoliday)  return holidayDates.occasionDates[occasions.find(o => o.id === sel.occasionId)?.nameEn ?? ''];
     return undefined;
@@ -317,7 +316,9 @@ export function AddReadingForm({
     sel: Pick<ManageForm, 'parsha' | 'pairId' | 'occasionId'>,
     direction: AutofillDirection = autoFillDirection,
   ) => {
-    const date = pickAutofillDate(autoFillDatesFor(sel), getTodayStr(), direction);
+    const date = isWeekday
+      ? pickWeekdayAutofillDate(datesByParsha[TLIT[sel.parsha] ?? ''], weekdayBlockers, getTodayStr(), direction)
+      : pickAutofillDate(autoFillDatesFor(sel), getTodayStr(), direction);
     if (date) setDate(date);
   };
 

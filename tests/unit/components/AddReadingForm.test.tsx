@@ -445,16 +445,24 @@ describe('AddReadingForm — weekday service buttons', () => {
     vi.useRealTimers();
   });
 
-  it('fills the nearest upcoming service when the parsha is chosen', () => {
+  it('fills Monday when the parsha is chosen, even after that Monday has passed', () => {
     const setField = renderWeekday({ parsha: '' });
     fireEvent.click(screen.getByPlaceholderText('Select parsha…'));
     fireEvent.click(screen.getByRole('option', { name: 'Bereishit' }));
-    expect(setField).toHaveBeenCalledWith('date', day('2026-10-08'));
+    expect(setField).toHaveBeenCalledWith('date', day('2026-10-05'));
   });
 
   it('fills the nearest past service once "Most recent" is selected', () => {
     const setField = renderWeekday();
     fireEvent.click(screen.getByText('Most recent'));
+    expect(setField).toHaveBeenCalledWith('date', day('2026-10-05'));
+  });
+
+  it('does not default to Mincha, even when it is the nearest service', () => {
+    vi.setSystemTime(new Date('2026-10-01T12:00:00'));
+    const setField = renderWeekday({ parsha: '' });
+    fireEvent.click(screen.getByPlaceholderText('Select parsha…'));
+    fireEvent.click(screen.getByRole('option', { name: 'Bereishit' }));
     expect(setField).toHaveBeenCalledWith('date', day('2026-10-05'));
   });
 
