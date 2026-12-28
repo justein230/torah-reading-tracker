@@ -127,6 +127,18 @@ input[type="date"]::-webkit-date-and-time-value {
   input, select, textarea { font-size: 16px !important; }
 }
 
+/* ── Modals and the on-screen keyboard ───────────────────────────────────────
+   Centre and size dialogs within the area the keyboard leaves uncovered (see
+   useVisualViewportVars). Full-screen modals size themselves. */
+.mantine-Modal-root:not([data-full-screen]) .mantine-Modal-inner {
+  top: var(--visible-top, 0px);
+  bottom: auto;
+  height: var(--visible-height, 100%);
+}
+.mantine-Modal-root:not([data-full-screen]) .mantine-Modal-content {
+  max-height: calc(var(--visible-height, 100dvh) - var(--modal-y-offset) * 2);
+}
+
 /* ── Scrollbar ───────────────────────────────────────────────────────────────*/
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: var(--surface); }

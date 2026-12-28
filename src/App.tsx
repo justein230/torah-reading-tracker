@@ -5,6 +5,7 @@ import { useApp } from './context/AppContext.js';
 import { useTabIndicator } from './hooks/useTabIndicator.js';
 import { usePullToRefresh } from './hooks/usePullToRefresh.js';
 import { useKeepFocusedFieldVisible } from './hooks/useKeepFocusedFieldVisible.js';
+import { useVisualViewportVars } from './hooks/useVisualViewportVars.js';
 import { TABS, TAB_LABELS, WHATIF_DOCK_BREAKPOINT, WHATIF_DOCK_WIDTH } from './constants.js';
 import SettingsDrawer from './components/SettingsDrawer.js';
 import AboutModal from './components/AboutModal.js';
@@ -43,6 +44,7 @@ export default function App() {
   }, [refreshAll, refreshAuthStatus]);
   const { pullDistance, phase: pullPhase } = usePullToRefresh(mainRef, handlePullToRefresh);
   useKeepFocusedFieldVisible();
+  useVisualViewportVars();
 
   // The tabs row is hidden below 768px (see .app-tabs-bar in global.css), so the header's
   // natural height shrinks on mobile. Measure it directly instead of hardcoding two heights.
