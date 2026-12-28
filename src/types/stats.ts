@@ -34,18 +34,10 @@ export interface SeferStats {
 
 // ── Per-year chart entry ──────────────────────────────────────────────────────
 
-interface YearBySef {
-  aliyot: number;        /* standard aliyot */
-  uniquePseukim: number; /* within-year, within-sefer deduplicated: mirrors YearEntry.uniquePseukim */
-}
-
 export interface YearEntry {
-  aliyot: number;       /* standard aliyot */
   newAliyot: number;    /* standard aliyot read for the first time this year (no re-reads) */
   newPseukim: number;   /* pseukim first covered this year across all years, by any kind of reading */
   uniquePseukim: number;/* pseukim covered this year by any kind of reading, each once; later years count re-reads again */
-  occasions: string[];
-  bySef: Record<string, YearBySef>;
 }
 
 // ── Aggregated stats (returned by computeStats) ───────────────────────────────

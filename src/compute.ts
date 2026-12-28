@@ -219,26 +219,9 @@ export function estimateCompletionFromStats(
   return estimateCompletion(allRows, forecastConfig, stats, seferMap, specialReads);
 }
 
-/** A year's chart entry and its share for one sefer, created on first use. */
-function yearEntryFor(byYear: Record<number, YearEntry>, SEFER_MAP: Record<string, SeferMeta>, yr: number, sefer: string) {
-  const en = SEFER_MAP[sefer]?.en ?? sefer;
-  const yearEntry = (byYear[yr] ??= { aliyot: 0, newAliyot: 0, newPseukim: 0, uniquePseukim: 0, occasions: [], bySef: {} });
-  const sefEntry  = (yearEntry.bySef[en] ??= { aliyot: 0, uniquePseukim: 0 });
-  return { yearEntry, sefEntry };
-}
-
-function addToYear(
-  byYear: Record<number, YearEntry>,
-  SEFER_MAP: Record<string, SeferMeta>,
-  yr: number,
-  sefer: string,
-  occasion: string | null,
-): void {
-  const { yearEntry, sefEntry } = yearEntryFor(byYear, SEFER_MAP, yr, sefer);
-  yearEntry.aliyot++;
-  sefEntry.aliyot++;
-  if (occasion && !yearEntry.occasions.includes(occasion))
-    yearEntry.occasions.push(occasion);
+/** A year's chart entry, created on first use. */
+function yearEntryFor(byYear: Record<number, YearEntry>, yr: number): YearEntry {
+  return (byYear[yr] ??= { newAliyot: 0, newPseukim: 0, uniquePseukim: 0 });
 }
 
 function isCountRead(r: MappedRow, seferOk: boolean, isRead: boolean, filters: Filters): boolean {
@@ -252,41 +235,24 @@ function isCommittedYearOk(r: MappedRow, filters: Filters): boolean {
   return filters.years.some(y => r.allYears.includes(y));
 }
 
-function processChartEntries(
-  byYear: Record<number, YearEntry>,
-  byYearFuture: Record<number, YearEntry>,
-  SEFER_MAP: Record<string, SeferMeta>,
-  r: MappedRow,
-  filters: Filters,
-): void {
-  if (r.isReadPast)   processChartYears(byYear,       SEFER_MAP, r, filters);
-  if (r.isReadFuture) processChartYears(byYearFuture, SEFER_MAP, r, filters);
-}
-
-function processChartYears(
-  byYear: Record<number, YearEntry>,
-  SEFER_MAP: Record<string, SeferMeta>,
-  r: MappedRow,
-  filters: Filters,
-): void {
-  if (r.yearRead === null) return;
-  addToYear(byYear, SEFER_MAP, r.yearRead, r.sefer, r.occasion);
-  if (filters.includeFutureDates && r.hasFuture) {
-    for (const dateStr of r.futDates)
-      addToYear(byYear, SEFER_MAP, yearOf(dateStr), r.sefer, null);
-  }
-}
-
 /** The pseukim of one reading, filed under one of the years it was read in. */
 type YearRead = { range: ReadableRange; year: number };
 
-/** A standard row's read years: its first read, plus its re-reads when the filter includes them. */
-function standardYearReads(rows: MappedRow[], filters: Filters): YearRead[] {
-  return rows.flatMap(r => {
+/**
+ * Every standard row's reads (the first one, plus its re-reads when the filter includes them),
+ * split into done and scheduled by each read's own date.
+ */
+function standardYearReads(rows: MappedRow[], filters: Filters): { past: YearRead[]; future: YearRead[] } {
+  const today = localDateStr();
+  const reads = rows.flatMap(r => {
     if (r.yearRead === null) return [];
-    const rereadYears = filters.includeFutureDates && r.hasFuture ? r.futDates.map(yearOf) : [];
-    return [r.yearRead, ...rereadYears].map(year => ({ range: r, year }));
+    const rereadDates = filters.includeFutureDates && r.hasFuture ? r.futDates : [];
+    return [
+      { range: r, year: r.yearRead, scheduled: r.isReadFuture },
+      ...rereadDates.map(date => ({ range: r, year: yearOf(date), scheduled: date > today })),
+    ];
   });
+  return { past: reads.filter(r => !r.scheduled), future: reads.filter(r => r.scheduled) };
 }
 
 /**
@@ -616,7 +582,9 @@ function processStandardRow(r: MappedRow, ctx: StatsCtx, acc: RowAccum): void {
     seferStats.committedPseukim += newCommitted;
   }
 
-  if (seferOk) processChartEntries(ctx.byYear, ctx.byYearFuture, ctx.SEFER_MAP, r, ctx.filters);
+  // Every past first-read year gets an entry, even one the year filter leaves empty, so the
+  // progress chart keeps its full timeline.
+  if (seferOk && r.isReadPast && r.yearRead !== null) yearEntryFor(ctx.byYear, r.yearRead);
 }
 
 /** The verse keys of a reading that fall in the standard aliyot, which is what the totals are measured against. */
@@ -630,43 +598,36 @@ function standardKeysOf(range: ReadableRange, ctx: StatsCtx): string[] {
  */
 function applyNewCounts(filteredRows: MappedRow[], reads: YearRead[], ctx: StatsCtx): void {
   for (const r of filteredRows) {
-    if (r.yearRead !== null) yearEntryFor(ctx.byYear, ctx.SEFER_MAP, r.yearRead, r.sefer).yearEntry.newAliyot++;
+    if (r.yearRead !== null) yearEntryFor(ctx.byYear, r.yearRead).newAliyot++;
   }
   const seen = new Set<string>();
   for (const { range, year } of [...reads].sort((a, b) => a.year - b.year)) {
-    yearEntryFor(ctx.byYear, ctx.SEFER_MAP, year, range.sefer).yearEntry.newPseukim += addNewKeysToSet(standardKeysOf(range, ctx), seen);
+    yearEntryFor(ctx.byYear, year).newPseukim += addNewKeysToSet(standardKeysOf(range, ctx), seen);
   }
 }
 
 /**
- * uniquePseukim counts each pasuk once per year (overall and per sefer), however many readings of
- * any kind covered it. Keys already in `seen` aren't counted again, so passing the past reads' map
- * on to the scheduled ones leaves only what they add to that year.
+ * uniquePseukim counts each pasuk once per year, however many readings of any kind covered it.
+ * Keys already in `seen` aren't counted again, so passing the past reads' map on to the scheduled
+ * ones leaves only what they add to that year.
  */
-function applyUniquePseukim(reads: YearRead[], byYear: Record<number, YearEntry>, seen: Map<string, Set<string>>, ctx: StatsCtx): void {
-  const seenIn = (key: string): Set<string> => {
-    let keys = seen.get(key);
-    if (!keys) { keys = new Set(); seen.set(key, keys); }
-    return keys;
-  };
+function applyUniquePseukim(reads: YearRead[], byYear: Record<number, YearEntry>, seen: Map<number, Set<string>>, ctx: StatsCtx): void {
   for (const { range, year } of reads) {
-    const { yearEntry, sefEntry } = yearEntryFor(byYear, ctx.SEFER_MAP, year, range.sefer);
-    const keys = standardKeysOf(range, ctx);
-    yearEntry.uniquePseukim += addNewKeysToSet(keys, seenIn(`${year}`));
-    sefEntry.uniquePseukim  += addNewKeysToSet(keys, seenIn(`${year}|${range.sefer}`));
+    let keys = seen.get(year);
+    if (!keys) { keys = new Set(); seen.set(year, keys); }
+    yearEntryFor(byYear, year).uniquePseukim += addNewKeysToSet(standardKeysOf(range, ctx), keys);
   }
 }
 
 /** Fills the yearly pseukim figures from every kind of reading. Runs after the standard rows. */
 function applyYearPseukim(allRows: MappedRow[], filteredRows: MappedRow[], special: SpecialReadings, ctx: StatsCtx): void {
   const specialReads = specialYearReads(special, ctx.filters);
-  const past   = [...standardYearReads(filteredRows, ctx.filters), ...specialReads.past];
-  const future = [
-    ...standardYearReads(allRows.filter(r => r.isReadFuture && isSeferAllowed(r.sefer, ctx.filters)), ctx.filters),
-    ...specialReads.future,
-  ];
+  const futureRows    = allRows.filter(r => r.isReadFuture && isSeferAllowed(r.sefer, ctx.filters));
+  const standardReads = standardYearReads([...filteredRows, ...futureRows], ctx.filters);
+  const past   = [...standardReads.past,   ...specialReads.past];
+  const future = [...standardReads.future, ...specialReads.future];
   applyNewCounts(filteredRows, past, ctx);
-  const seen = new Map<string, Set<string>>();
+  const seen = new Map<number, Set<string>>();
   applyUniquePseukim(past,   ctx.byYear,       seen, ctx);
   applyUniquePseukim(future, ctx.byYearFuture, seen, ctx);
 }
@@ -674,7 +635,7 @@ function applyYearPseukim(allRows: MappedRow[], filteredRows: MappedRow[], speci
 /**
  * Aggregates reading statistics across all aliyot, respecting active filters.
  * Returns totals (aliyot, pseukim, pct), per-sefer breakdowns (bySefer),
- * per-year chart data (byYear for past readings, byYearFuture for scheduled ones; aliyot there are
+ * per-year data (byYear for past readings, byYearFuture for scheduled ones; aliyot there are
  * standard aliyot, pseukim cover every kind of reading),
  * and the filtered row array used for downstream display.
  */

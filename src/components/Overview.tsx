@@ -5,7 +5,6 @@ import HebcalCredit from './shared/HebcalCredit.js';
 import { Hero } from './Hero.js';
 import { SeferCards } from './SeferCards.js';
 import { ProgressLineChart } from './ProgressLineChart.js';
-import { YearChart } from './YearChart.js';
 import { LocationStats } from './LocationStats.js';
 import Forecast from './Forecast.js';
 import AsOfDate from './AsOfDate.js';
@@ -18,7 +17,6 @@ export default function Overview() {
       <Hero stats={stats} />
       <SeferCards stats={stats} />
       <ProgressLineChart stats={stats} />
-      <YearChart stats={stats} />
       <LocationStats />
       <Forecast />
       <AsOfDate />

@@ -105,14 +105,22 @@ describe('computeStats — rereadCount', () => {
   });
 });
 
-describe('computeStats — byYear chart data', () => {
+describe('computeStats — byYear entries', () => {
   it('adds read past rows to byYear', () => {
     const rows = [
       makeRow({ isReadPast: true, isRead: true, yearRead: 2023, allYears: [2023], pseukim: 50 }),
     ];
     const s = computeStats(rows, [], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
-    expect(s.byYear[2023]).toBeDefined();
-    expect(s.byYear[2023]!.aliyot).toBe(1);
+    expect(s.byYear[2023]?.uniquePseukim).toBe(50);
+  });
+
+  it('keeps an entry for a past read year the year filter leaves out', () => {
+    const rows = [
+      makeRow({ isReadPast: true, isRead: true, yearRead: 2022, allYears: [2022] }),
+      makeRow({ aliyah: 2, isReadPast: true, isRead: true, yearRead: 2023, allYears: [2023] }),
+    ];
+    const s = computeStats(rows, [], SEFER_ORDER, SEFER_MAP, { ...NO_FILTERS, years: [2023] });
+    expect(s.byYear[2022]).toEqual({ newAliyot: 0, newPseukim: 0, uniquePseukim: 0 });
   });
 
   it('adds future rows to byYearFuture', () => {
@@ -120,8 +128,8 @@ describe('computeStats — byYear chart data', () => {
       makeRow({ isReadFuture: true, isRead: true, yearRead: 2026, allYears: [2026], pseukim: 50 }),
     ];
     const s = computeStats(rows, [], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
-    expect(s.byYearFuture[2026]).toBeDefined();
-    expect(s.byYearFuture[2026]!.aliyot).toBe(1);
+    expect(s.byYearFuture[2026]?.uniquePseukim).toBe(50);
+    expect(s.byYear[2026]).toBeUndefined();
   });
 });
 
@@ -170,9 +178,6 @@ describe('computeStats — byYear newPseukim / newAliyot', () => {
                           isReadPast: true, isRead: true, yearRead: 2023, allYears: [2023, 2025],
                           hasFuture: true, futDates: ['2025-06-01'] });
     const s = computeStats([row], [], SEFER_ORDER, SEFER_MAP, { ...NO_FILTERS, includeFutureDates: true });
-    // raw aliyot includes re-read year
-    expect(s.byYear[2023]?.aliyot).toBe(1);
-    expect(s.byYear[2025]?.aliyot).toBe(1);
     // newAliyot/newPseukim: first-read year only
     expect(s.byYear[2023]?.newAliyot).toBe(1);
     expect(s.byYear[2025]?.newAliyot).toBe(0);
@@ -181,17 +186,6 @@ describe('computeStats — byYear newPseukim / newAliyot', () => {
     // uniquePseukim: counts again in re-read year (within-year dedup only)
     expect(s.byYear[2023]?.uniquePseukim).toBe(10);
     expect(s.byYear[2025]?.uniquePseukim).toBe(10); // re-read year counts its own pseukim
-  });
-
-  it('bySef uniquePseukim deduplicates overlapping maftir within the same sefer/year', () => {
-    // Same setup as the year-level maftir test above, but checking the per-sefer breakdown
-    // used by the chart tooltip.
-    const aliyah7 = makeRow({ aliyah: 7, pseukim: 30, chapterStart: 7, verseStart: 1,  chapterEnd: 7, verseEnd: 30,
-                              isReadPast: true, isRead: true, yearRead: 2024, allYears: [2024] });
-    const maftir  = makeRow({ aliyah: 8, pseukim: 10, chapterStart: 7, verseStart: 21, chapterEnd: 7, verseEnd: 30,
-                              isReadPast: true, isRead: true, yearRead: 2024, allYears: [2024] });
-    const s = computeStats([aliyah7, maftir], [], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
-    expect(s.byYear[2024]?.bySef['Genesis']?.uniquePseukim).toBe(30); // deduped: maftir's 10 overlap aliyah7
   });
 });
 
@@ -484,9 +478,9 @@ describe('computeStats — maftir (aliyah 8)', () => {
     expect(s.committedPseukim).toBe(30);
   });
 
-  it('counts maftir in byYear aliyot; its pseukim are not counted twice', () => {
+  it('counts maftir in byYear newAliyot; its pseukim are not counted twice', () => {
     const s = computeStats([aliyah7Read(), maftirRead()], [], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
-    expect(s.byYear[2024]?.aliyot).toBe(2);
+    expect(s.byYear[2024]?.newAliyot).toBe(2);
     expect(s.byYear[2024]?.uniquePseukim).toBe(30);
   });
 
@@ -1016,9 +1010,8 @@ describe('computeStats — yearly pseukim cover every kind of reading', () => {
   it('counts each pasuk once per year, and again in a later year', () => {
     const s = stats([standard], [weekday(['2024-01-15', '2024-03-04', '2025-01-06'])]);
     expect(s.byYear[2024]?.uniquePseukim).toBe(100);
-    expect(s.byYear[2024]?.bySef['Genesis']?.uniquePseukim).toBe(100);
     expect(s.byYear[2025]?.uniquePseukim).toBe(10);
-    expect(s.byYear[2025]?.aliyot).toBe(0); // aliyot stay standard aliyot only
+    expect(s.byYear[2025]?.newAliyot).toBe(0); // aliyot stay standard aliyot only
   });
 
   it('includes holiday and hosafah readings, on every date', () => {
@@ -1037,8 +1030,9 @@ describe('computeStats — yearly pseukim cover every kind of reading', () => {
 
     const rereadThisYear = makeRow({ isRead: true, isReadPast: true, yearRead: 2024, hasFuture: true, futDates: [`${nextYear}-01-01`] });
     const both = stats([rereadThisYear], [weekday([`${nextYear}-01-04`])], { ...NO_FILTERS, includeFutureDates: true });
-    expect(both.byYearFuture[nextYear]?.uniquePseukim ?? 0).toBe(0);
-    expect(both.byYear[nextYear]?.uniquePseukim).toBe(100);
+    // A scheduled re-read is not a done one, so the past data gets no entry for that year.
+    expect(both.byYearFuture[nextYear]?.uniquePseukim).toBe(100);
+    expect(both.byYear[nextYear]).toBeUndefined();
   });
 
   it('applies the year filter to past special readings', () => {
