@@ -521,6 +521,9 @@ export function AddReadingForm({
         disabled={locked}
         firstDayOfWeek={0}
         valueFormat="YYYY-MM-DD"
+        // Beside the value rather than in it, so a date typed by hand stays plain YYYY-MM-DD.
+        rightSection={form.date instanceof Date && <Text size="xs" c="dimmed">{form.date.toLocaleDateString('en-US', { weekday: 'short' })}</Text>}
+        rightSectionPointerEvents="none"
         mb={12}
       />
       {scheduleWarning && !isHoliday && !isWeekday && (

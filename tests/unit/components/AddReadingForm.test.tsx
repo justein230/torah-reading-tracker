@@ -468,6 +468,12 @@ describe('AddReadingForm — weekday service buttons', () => {
     expect(setField).toHaveBeenCalledWith('date', day(date));
   });
 
+  it('shows the weekday beside the date without putting it in the typed value', () => {
+    renderWeekday({ date: day('2026-10-08') });
+    expect(screen.getByText('Thu')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Pick a date')).toHaveValue('2026-10-08');
+  });
+
   it('highlights the button matching the form date', () => {
     renderWeekday({ date: day('2026-10-03') });
     expect(button('Mincha, Oct 3')).toBeChecked();
