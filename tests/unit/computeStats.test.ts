@@ -141,14 +141,13 @@ describe('computeStats — byYear newPseukim / newAliyot', () => {
     expect(s.byYear[2024]?.newAliyot).toBe(1);
   });
 
-  it('newPseukim and uniquePseukim deduplicate overlapping aliyot in the same year; pseukim stays raw', () => {
+  it('newPseukim and uniquePseukim deduplicate overlapping aliyot in the same year', () => {
     // aliyah7: ch7:v1–v30 (30 pseukim); maftir: ch7:v21–v30 (10 pseukim, strict subset)
     const aliyah7 = makeRow({ aliyah: 7, pseukim: 30, chapterStart: 7, verseStart: 1,  chapterEnd: 7, verseEnd: 30,
                               isReadPast: true, isRead: true, yearRead: 2024, allYears: [2024] });
     const maftir  = makeRow({ aliyah: 8, pseukim: 10, chapterStart: 7, verseStart: 21, chapterEnd: 7, verseEnd: 30,
                               isReadPast: true, isRead: true, yearRead: 2024, allYears: [2024] });
     const s = computeStats([aliyah7, maftir], [], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
-    expect(s.byYear[2024]?.pseukim).toBe(40);        // raw: 30 + 10
     expect(s.byYear[2024]?.newPseukim).toBe(30);     // globally deduped: maftir's 10 overlap aliyah7
     expect(s.byYear[2024]?.uniquePseukim).toBe(30);  // within-year deduped: same result, maftir doesn't add
     expect(s.byYear[2024]?.newAliyot).toBe(2);       // both aliyot are first-reads
@@ -163,8 +162,6 @@ describe('computeStats — byYear newPseukim / newAliyot', () => {
     const s = computeStats([row2023, row2024], [], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
     expect(s.byYear[2023]?.newPseukim).toBe(10); // earlier year claims all new pseukim
     expect(s.byYear[2024]?.newPseukim).toBe(0);  // later year: already seen, contributes 0
-    expect(s.byYear[2023]?.pseukim).toBe(10);    // raw still counts both
-    expect(s.byYear[2024]?.pseukim).toBe(10);
   });
 
   it('uniquePseukim counts re-reads per year; newPseukim does not', () => {
@@ -186,15 +183,14 @@ describe('computeStats — byYear newPseukim / newAliyot', () => {
     expect(s.byYear[2025]?.uniquePseukim).toBe(10); // re-read year counts its own pseukim
   });
 
-  it('bySef uniquePseukim deduplicates overlapping maftir within the same sefer/year; bySef.pseukim stays raw', () => {
+  it('bySef uniquePseukim deduplicates overlapping maftir within the same sefer/year', () => {
     // Same setup as the year-level maftir test above, but checking the per-sefer breakdown
-    // used by the chart tooltip (this is the bug: chart was reading raw bySef.pseukim).
+    // used by the chart tooltip.
     const aliyah7 = makeRow({ aliyah: 7, pseukim: 30, chapterStart: 7, verseStart: 1,  chapterEnd: 7, verseEnd: 30,
                               isReadPast: true, isRead: true, yearRead: 2024, allYears: [2024] });
     const maftir  = makeRow({ aliyah: 8, pseukim: 10, chapterStart: 7, verseStart: 21, chapterEnd: 7, verseEnd: 30,
                               isReadPast: true, isRead: true, yearRead: 2024, allYears: [2024] });
     const s = computeStats([aliyah7, maftir], [], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
-    expect(s.byYear[2024]?.bySef['Genesis']?.pseukim).toBe(40);       // raw: 30 + 10
     expect(s.byYear[2024]?.bySef['Genesis']?.uniquePseukim).toBe(30); // deduped: maftir's 10 overlap aliyah7
   });
 });
@@ -435,7 +431,7 @@ describe('remainingPseukim', () => {
   // A0 regression: ALIYOT_SQL's `orig` COALESCE has no date filter on its holiday-coverage
   // branches, so a *future*-dated occasion reading that fully covers a standard aliyah still
   // sets that aliyah's `orig` — giving it isRead: true, isReadFuture: true (mapRow). Those
-  // verses then land in buildVerseKeySets' readKeys via r.isRead, AND get credited a second
+  // verses then count as committed in remainingPseukim via r.isRead, AND get credited a second
   // time to specialFuturePseukim by creditFutureKeys, which only skipped already-read keys.
   // estimateCompletionFromStats sums specialReadPseukim + specialFuturePseukim into the same
   // "already accounted for" bucket remainingPseukim subtracts, so the double credit silently
@@ -488,10 +484,10 @@ describe('computeStats — maftir (aliyah 8)', () => {
     expect(s.committedPseukim).toBe(30);
   });
 
-  it('counts maftir in byYear aliyot; chart pseukim use raw row values (not deduplicated)', () => {
+  it('counts maftir in byYear aliyot; its pseukim are not counted twice', () => {
     const s = computeStats([aliyah7Read(), maftirRead()], [], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
     expect(s.byYear[2024]?.aliyot).toBe(2);
-    expect(s.byYear[2024]?.pseukim).toBe(40);  // 30 + 10 raw, chart is an activity metric
+    expect(s.byYear[2024]?.uniquePseukim).toBe(30);
   });
 
   it('includes maftir in filteredRows', () => {

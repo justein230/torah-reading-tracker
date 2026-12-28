@@ -1,5 +1,6 @@
 import { isSeferAllowed, countUniquePseukim } from '../compute.js';
 import { isSaturday, isMinchaOccasion } from './occasionDates.js';
+import { yearOf } from './dates.js';
 import type {
   MappedRow, MappedHosafah, WeekdayReadingRecord, MappedOccasionAliyah,
   SpecialReadingRecord, ReadingRecord, Filters, Stats, LogEntry, SeferMeta,
@@ -31,8 +32,6 @@ export const occasionService = (occasionEn: string | null | undefined): Service 
 
 /** Identifies the session an entry belongs to: one date's morning reading, or its Mincha. */
 export const sessionKey = (e: Pick<DisplayEntry, 'displayDate' | 'service'>): string => `${e.displayDate}|${e.service}`;
-
-const yearOf = (dateStr: string): number => new Date(dateStr + 'T00:00:00').getFullYear();
 
 const yearAllowed = (year: number, filters: Filters): boolean =>
   !filters.years.length || filters.years.includes(year);

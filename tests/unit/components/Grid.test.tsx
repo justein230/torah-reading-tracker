@@ -11,10 +11,10 @@ import { useApp } from '../../../src/context/AppContext.js';
 const SEFER_COLOR_RGB = 'rgb(74, 124, 89)';
 
 function makeStats(overrides: Partial<Stats['bySefer'][string]> = {}): Stats {
-  const bs = { totalAliyot: 1, readAliyot: 0, totalPseukim: 0, readPseukim: 0, readPct: 0, rereadCount: 0, committedAliyot: 0, committedPseukim: 0, specialReadPseukim: 0, specialFuturePseukim: 0, ...overrides };
+  const bs = { totalAliyot: 1, readAliyot: 0, totalPseukim: 0, readPseukim: 0, rereadCount: 0, committedAliyot: 0, committedPseukim: 0, specialReadPseukim: 0, specialFuturePseukim: 0, ...overrides };
   return {
-    totalAliyot: 1, totalPseukim: 0, readAliyot: 0, readPseukim: 0, readPct: 0, rereadCount: 0,
-    committedAliyot: 0, committedPseukim: 0, committedPct: 0,
+    totalAliyot: 1, totalPseukim: 0, readAliyot: 0, readPseukim: 0, rereadCount: 0,
+    committedAliyot: 0, committedPseukim: 0,
     bySefer: { [MOCK_SEFER]: bs, 'שְׁמוֹת': bs },
     byYear: {}, byYearFuture: {}, filteredRows: [],
     specialReadPseukim: 0, specialFuturePseukim: 0, specialTotalPseukim: 0,

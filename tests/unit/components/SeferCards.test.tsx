@@ -9,7 +9,7 @@ import { useApp } from '../../../src/context/AppContext.js';
 
 function makeBs(overrides: Partial<Stats['bySefer'][string]> = {}): Stats['bySefer'][string] {
   return {
-    totalAliyot: 10, readAliyot: 0, totalPseukim: 100, readPseukim: 0, readPct: 0, rereadCount: 0,
+    totalAliyot: 10, readAliyot: 0, totalPseukim: 100, readPseukim: 0, rereadCount: 0,
     committedAliyot: 0, committedPseukim: 0, specialReadPseukim: 0, specialFuturePseukim: 0,
     ...overrides,
   };
@@ -17,8 +17,8 @@ function makeBs(overrides: Partial<Stats['bySefer'][string]> = {}): Stats['bySef
 
 function makeStats(bs: Stats['bySefer'][string]): Stats {
   return {
-    totalAliyot: 10, totalPseukim: 100, readAliyot: 0, readPseukim: 0, readPct: 0, rereadCount: 0,
-    committedAliyot: 0, committedPseukim: 0, committedPct: 0,
+    totalAliyot: 10, totalPseukim: 100, readAliyot: 0, readPseukim: 0, rereadCount: 0,
+    committedAliyot: 0, committedPseukim: 0,
     bySefer: { [MOCK_SEFER]: bs, 'שְׁמוֹת': makeBs() },
     byYear: {}, byYearFuture: {}, filteredRows: [],
     specialReadPseukim: 0, specialFuturePseukim: 0, specialTotalPseukim: 0,

@@ -25,7 +25,6 @@ export interface SeferStats {
   readAliyot: number;
   totalPseukim: number;
   readPseukim: number;
-  readPct: number;
   rereadCount: number;
   committedAliyot: number;
   committedPseukim: number;
@@ -37,13 +36,11 @@ export interface SeferStats {
 
 interface YearBySef {
   aliyot: number;        /* standard aliyot */
-  pseukim: number;       /* raw total of those aliyot */
   uniquePseukim: number; /* within-year, within-sefer deduplicated: mirrors YearEntry.uniquePseukim */
 }
 
 export interface YearEntry {
   aliyot: number;       /* standard aliyot */
-  pseukim: number;      /* raw total of those aliyot */
   newAliyot: number;    /* standard aliyot read for the first time this year (no re-reads) */
   newPseukim: number;   /* pseukim first covered this year across all years, by any kind of reading */
   uniquePseukim: number;/* pseukim covered this year by any kind of reading, each once; later years count re-reads again */
@@ -58,11 +55,9 @@ export interface Stats {
   totalPseukim: number;
   readAliyot: number;
   readPseukim: number;
-  readPct: number;
   rereadCount: number;
   committedAliyot: number;
   committedPseukim: number;
-  committedPct: number;
   bySefer: Record<string, SeferStats>;
   byYear: Record<number, YearEntry>;
   byYearFuture: Record<number, YearEntry>;

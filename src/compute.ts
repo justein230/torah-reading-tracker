@@ -131,18 +131,6 @@ export function enrichHosafotPartialOrig(
   ]);
 }
 
-function buildVerseKeySets(allRows: MappedRow[], seferMap: Record<string, SeferMeta>): { allKeys: Set<string>; readKeys: Set<string> } {
-  const allKeys  = new Set<string>();
-  const readKeys = new Set<string>();
-  for (const r of allRows) {
-    for (const k of verseKeysForRange(r, seferMap)) {
-      allKeys.add(k);
-      if (r.isRead) readKeys.add(k);
-    }
-  }
-  return { allKeys, readKeys };
-}
-
 // A reading of any kind reduced to what the pace calculation needs: its verse range and its date
 // (done or scheduled). Standard aliyot carry their date as `orig`; special readings carry it under other names.
 export type DatedReading = ReadableRange & { date: string };
@@ -198,9 +186,9 @@ const NO_SPECIAL_PSEUKIM: SpecialPseukim = { specialTotalPseukim: 0, specialRead
 // Forecast.tsx's target-year calculator. specialTotalPseukim is the special readings that overlap no
 // standard aliyah, so they add to the total as well as to what has been read or scheduled.
 export function remainingPseukim(allRows: MappedRow[], special: SpecialPseukim, seferMap: Record<string, SeferMeta> = {}): number {
-  const { allKeys, readKeys } = buildVerseKeySets(allRows, seferMap);
-  const totalPseukim     = allKeys.size  + special.specialTotalPseukim;
-  const committedPseukim = readKeys.size + special.specialReadPseukim + special.specialFuturePseukim;
+  const totalPseukim     = countUniquePseukim(allRows, seferMap) + special.specialTotalPseukim;
+  const committedPseukim = countUniquePseukim(allRows.filter(r => r.isRead), seferMap)
+    + special.specialReadPseukim + special.specialFuturePseukim;
   return totalPseukim - committedPseukim;
 }
 
@@ -234,8 +222,8 @@ export function estimateCompletionFromStats(
 /** A year's chart entry and its share for one sefer, created on first use. */
 function yearEntryFor(byYear: Record<number, YearEntry>, SEFER_MAP: Record<string, SeferMeta>, yr: number, sefer: string) {
   const en = SEFER_MAP[sefer]?.en ?? sefer;
-  const yearEntry = (byYear[yr] ??= { aliyot: 0, pseukim: 0, newAliyot: 0, newPseukim: 0, uniquePseukim: 0, occasions: [], bySef: {} });
-  const sefEntry  = (yearEntry.bySef[en] ??= { aliyot: 0, pseukim: 0, uniquePseukim: 0 });
+  const yearEntry = (byYear[yr] ??= { aliyot: 0, newAliyot: 0, newPseukim: 0, uniquePseukim: 0, occasions: [], bySef: {} });
+  const sefEntry  = (yearEntry.bySef[en] ??= { aliyot: 0, uniquePseukim: 0 });
   return { yearEntry, sefEntry };
 }
 
@@ -244,14 +232,11 @@ function addToYear(
   SEFER_MAP: Record<string, SeferMeta>,
   yr: number,
   sefer: string,
-  pseukim: number,
   occasion: string | null,
 ): void {
   const { yearEntry, sefEntry } = yearEntryFor(byYear, SEFER_MAP, yr, sefer);
   yearEntry.aliyot++;
-  yearEntry.pseukim += pseukim;
   sefEntry.aliyot++;
-  sefEntry.pseukim += pseukim;
   if (occasion && !yearEntry.occasions.includes(occasion))
     yearEntry.occasions.push(occasion);
 }
@@ -285,10 +270,10 @@ function processChartYears(
   filters: Filters,
 ): void {
   if (r.yearRead === null) return;
-  addToYear(byYear, SEFER_MAP, r.yearRead, r.sefer, r.pseukim, r.occasion);
+  addToYear(byYear, SEFER_MAP, r.yearRead, r.sefer, r.occasion);
   if (filters.includeFutureDates && r.hasFuture) {
     for (const dateStr of r.futDates)
-      addToYear(byYear, SEFER_MAP, yearOf(dateStr), r.sefer, r.pseukim, null);
+      addToYear(byYear, SEFER_MAP, yearOf(dateStr), r.sefer, null);
   }
 }
 
@@ -473,16 +458,6 @@ function hasAnyKey(keys: string[], set: Set<string>): boolean {
   return keys.some(key => set.has(key));
 }
 
-function countNewReadKeys(keys: string[], readVerseKeys: Set<string>, standardVerseKeys: Set<string>): number {
-  let credit = 0;
-  for (const key of keys) {
-    if (!standardVerseKeys.has(key) || readVerseKeys.has(key)) continue;
-    readVerseKeys.add(key);
-    credit++;
-  }
-  return credit;
-}
-
 // Standard-read pseukim are tracked as canonical keys like "Exodus|34|10".
 // Holiday and weekday readings that touch standard Torah only receive credit
 // for keys not already read, so the same pasuk cannot be counted twice.
@@ -491,7 +466,7 @@ function creditSpecialKeys(
   readVerseKeys: Set<string>, standardVerseKeys: Set<string>,
   bs: Record<string, SeferStats>,
 ): number {
-  const credit = countNewReadKeys(keys, readVerseKeys, standardVerseKeys);
+  const credit = addNewKeysToSet(keys.filter(key => standardVerseKeys.has(key)), readVerseKeys);
   if (credit <= 0) return 0;
   const seferBs = bs[sefer];
   if (seferBs) seferBs.specialReadPseukim += credit;
@@ -507,12 +482,8 @@ function creditFutureKeys(
   futureVerseKeys: Set<string>, readVerseKeys: Set<string>, committedVerseKeys: Set<string>, standardVerseKeys: Set<string>,
   bs: Record<string, SeferStats>,
 ): number {
-  let credit = 0;
-  for (const key of keys) {
-    if (!standardVerseKeys.has(key) || readVerseKeys.has(key) || committedVerseKeys.has(key) || futureVerseKeys.has(key)) continue;
-    futureVerseKeys.add(key);
-    credit++;
-  }
+  const uncounted = keys.filter(key => standardVerseKeys.has(key) && !readVerseKeys.has(key) && !committedVerseKeys.has(key));
+  const credit    = addNewKeysToSet(uncounted, futureVerseKeys);
   if (credit > 0) {
     const seferBs = bs[sefer];
     if (seferBs) seferBs.specialFuturePseukim += credit;
@@ -594,8 +565,8 @@ function processSpecialStats(
 
 interface RowAccum {
   totalAliyot: number; totalPseukim: number;
-  readAliyot: number; readPseukim: number; readPct: number; rereadCount: number;
-  committedAliyot: number; committedPseukim: number; committedPct: number;
+  readAliyot: number; readPseukim: number; rereadCount: number;
+  committedAliyot: number; committedPseukim: number;
   filteredRows: MappedRow[];
 }
 
@@ -631,11 +602,9 @@ function processStandardRow(r: MappedRow, ctx: StatsCtx, acc: RowAccum): void {
     acc.readAliyot++;
     const newRead = addNewKeysToSet(verseKeys, ctx.readVerseKeys);
     acc.readPseukim += newRead;
-    acc.readPct += r.pct;
     acc.rereadCount += r.rereadCount;
     seferStats.readAliyot++;
     seferStats.readPseukim += newRead;
-    seferStats.readPct += r.pct;
     seferStats.rereadCount += r.rereadCount;
   }
 
@@ -643,7 +612,6 @@ function processStandardRow(r: MappedRow, ctx: StatsCtx, acc: RowAccum): void {
     acc.committedAliyot++;
     const newCommitted = addNewKeysToSet(verseKeys, ctx.committedVerseKeys);
     acc.committedPseukim += newCommitted;
-    acc.committedPct += r.pct;
     seferStats.committedAliyot++;
     seferStats.committedPseukim += newCommitted;
   }
@@ -713,7 +681,7 @@ function applyYearPseukim(allRows: MappedRow[], filteredRows: MappedRow[], speci
 export function computeStats(allRows: MappedRow[], occasionAliyot: MappedOccasionAliyah[], SEFER_ORDER: string[], SEFER_MAP: Record<string, SeferMeta>, filters: Filters, weekdayAliyot: MappedWeekdayAliyah[] = [], hosafotReadings: MappedHosafah[] = []): Stats {
   const bs: Record<string, SeferStats> = {};
   for (const s of SEFER_ORDER) {
-    bs[s] = { totalAliyot: 0, readAliyot: 0, totalPseukim: 0, readPseukim: 0, readPct: 0, rereadCount: 0, committedAliyot: 0, committedPseukim: 0, specialReadPseukim: 0, specialFuturePseukim: 0 };
+    bs[s] = { totalAliyot: 0, readAliyot: 0, totalPseukim: 0, readPseukim: 0, rereadCount: 0, committedAliyot: 0, committedPseukim: 0, specialReadPseukim: 0, specialFuturePseukim: 0 };
   }
   const ctx: StatsCtx = {
     filters, SEFER_MAP, bs,
@@ -726,8 +694,8 @@ export function computeStats(allRows: MappedRow[], occasionAliyot: MappedOccasio
   };
   const acc: RowAccum = {
     totalAliyot: 0, totalPseukim: 0,
-    readAliyot: 0, readPseukim: 0, readPct: 0, rereadCount: 0,
-    committedAliyot: 0, committedPseukim: 0, committedPct: 0,
+    readAliyot: 0, readPseukim: 0, rereadCount: 0,
+    committedAliyot: 0, committedPseukim: 0,
     filteredRows: [],
   };
 
@@ -740,9 +708,9 @@ export function computeStats(allRows: MappedRow[], occasionAliyot: MappedOccasio
   const { specialReadPseukim, specialTotalPseukim, specialFuturePseukim } =
     processSpecialStats(occasionAliyot, weekdayAliyot, hosafotReadings, ctx);
 
-  const { totalAliyot, totalPseukim, readAliyot, readPseukim, readPct, rereadCount,
-          committedAliyot, committedPseukim, committedPct, filteredRows } = acc;
-  return { totalAliyot, totalPseukim, readAliyot, readPseukim, readPct, rereadCount, committedAliyot, committedPseukim, committedPct, bySefer: bs, byYear: ctx.byYear, byYearFuture: ctx.byYearFuture, filteredRows, specialReadPseukim, specialFuturePseukim, specialTotalPseukim };
+  const { totalAliyot, totalPseukim, readAliyot, readPseukim, rereadCount,
+          committedAliyot, committedPseukim, filteredRows } = acc;
+  return { totalAliyot, totalPseukim, readAliyot, readPseukim, rereadCount, committedAliyot, committedPseukim, bySefer: bs, byYear: ctx.byYear, byYearFuture: ctx.byYearFuture, filteredRows, specialReadPseukim, specialFuturePseukim, specialTotalPseukim };
 }
 
 interface PseukimTally {
