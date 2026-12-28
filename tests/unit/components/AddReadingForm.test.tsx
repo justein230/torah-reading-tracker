@@ -1,4 +1,4 @@
-import { screen, act, fireEvent } from '@testing-library/react';
+import { screen, act, fireEvent, cleanup } from '@testing-library/react';
 import { vi, beforeEach, afterEach } from 'vitest';
 import { renderWithProviders } from '../../helpers/renderWithProviders.js';
 import { makeCtx, MOCK_PARSHA, MOCK_PARSHA_2 } from '../../helpers/appContextMock.js';
@@ -406,5 +406,98 @@ describe('AddReadingForm — Select all aliyot', () => {
     const setField = renderWith({ readingType: 'holiday', occasionId: 20 });
     pickSelectAll('Aliyot');
     expect(setField).toHaveBeenCalledWith('occasionAliyahIds', [30, 31]);
+  });
+});
+
+describe('AddReadingForm — weekday service buttons', () => {
+  // Wednesday before Shabbat 2026-10-10: Monday 10-05, Thursday 10-08, Mincha 10-03.
+  const weekdayCtx = (morningReadingDates: string[] = []) => makeCtx({
+    datesByParsha: { Bereishit: ['2026-10-10', '2027-10-30'] },
+    holidayDates:  { occasionDates: {}, morningReadingDates, noMinchaDates: [] },
+  });
+
+  function renderWeekday(form: Partial<ManageForm> = {}) {
+    const setField = vi.fn();
+    renderWithProviders(
+      <AddReadingForm
+        form={{ ...baseForm, readingType: 'weekday', ...form }}
+        setField={setField}
+        editId={null} recreate={false} locked={false}
+        msg={{ text: '', error: false }}
+        formTitle="Add Reading" submitLabel="Add"
+        doRecreate={vi.fn()} submit={vi.fn()} resetForm={vi.fn()}
+        parshaOptions={[{ value: MOCK_PARSHA, label: 'Bereishit' }]} aliyahOptions={[]}
+      />,
+    );
+    return setField;
+  }
+
+  const day = (date: string) => new Date(`${date}T00:00:00`);
+  const button = (label: string) => screen.getByRole('radio', { name: label });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-07T12:00:00'));
+    mockUseApp.mockReturnValue(weekdayCtx());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('fills the nearest upcoming service when the parsha is chosen', () => {
+    const setField = renderWeekday({ parsha: '' });
+    fireEvent.click(screen.getByPlaceholderText('Select parsha…'));
+    fireEvent.click(screen.getByRole('option', { name: 'Bereishit' }));
+    expect(setField).toHaveBeenCalledWith('date', day('2026-10-08'));
+  });
+
+  it('fills the nearest past service once "Most recent" is selected', () => {
+    const setField = renderWeekday();
+    fireEvent.click(screen.getByText('Most recent'));
+    expect(setField).toHaveBeenCalledWith('date', day('2026-10-05'));
+  });
+
+  it.each([
+    ['Mon, Oct 5',            '2026-10-05'],
+    ['Thu, Oct 8',            '2026-10-08'],
+    ['Mincha, Oct 3',         '2026-10-03'],
+  ])('fills %s when its button is clicked', (label, date) => {
+    const setField = renderWeekday();
+    fireEvent.click(button(label));
+    expect(setField).toHaveBeenCalledWith('date', day(date));
+  });
+
+  it('highlights the button matching the form date', () => {
+    renderWeekday({ date: day('2026-10-03') });
+    expect(button('Mincha, Oct 3')).toBeChecked();
+    expect(button('Thu, Oct 8')).not.toBeChecked();
+  });
+
+  it('highlights nothing for a date that is not one of the services', () => {
+    renderWeekday({ date: day('2026-10-07') });
+    for (const label of ['Mon, Oct 5', 'Thu, Oct 8', 'Mincha, Oct 3'])
+      expect(button(label)).not.toBeChecked();
+  });
+
+  it('disables a displaced service and says why', () => {
+    mockUseApp.mockReturnValue(weekdayCtx(['2026-10-05']));
+    renderWeekday({ date: day('2026-10-08') });
+    expect(button('Mon, Oct 5')).toBeDisabled();
+    expect(screen.getByText('Monday has its own holiday reading that week.')).toBeInTheDocument();
+  });
+
+  it('is absent without a parsha, with autofill off, or for other reading types', () => {
+    const group = () => screen.queryByRole('radiogroup', { name: 'Weekday service' });
+    renderWeekday();
+    expect(group()).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Auto-fill from schedule'));
+    expect(group()).not.toBeInTheDocument();
+    cleanup();
+    renderWeekday({ parsha: '' });
+    expect(group()).not.toBeInTheDocument();
+    cleanup();
+    renderWeekday({ readingType: 'standard' });
+    expect(group()).not.toBeInTheDocument();
   });
 });

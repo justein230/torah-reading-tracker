@@ -30,10 +30,21 @@ export function pickAutofillDate(
   return direction === 'recent' ? past ?? upcoming : upcoming ?? past;
 }
 
-/** Days before a Shabbat on which its parsha is read on a weekday: Monday, then Thursday. */
-const WEEKDAY_OFFSETS_BEFORE_SHABBAT = [5, 2] as const;
-/** Shabbat Mincha reads the *next* Shabbat's parsha, so it sits one week earlier. */
-const SHABBAT_MINCHA_OFFSET = 7;
+/** The services a parsha's weekday reading (aliyot 1–3) is read at. */
+export type WeekdaySlot = 'monday' | 'thursday' | 'mincha';
+
+/**
+ * Days before a Shabbat on which its parsha is read on a weekday, in order of preference.
+ * Shabbat Mincha reads the *next* Shabbat's parsha, so it sits one week earlier.
+ */
+const SLOT_OFFSETS: readonly (readonly [WeekdaySlot, number])[] = [['monday', 5], ['thursday', 2], ['mincha', 7]];
+
+export interface WeekdaySlotDate {
+  slot: WeekdaySlot;
+  date: string;
+  /** Another Torah reading takes this service's place. */
+  displaced: boolean;
+}
 
 export interface WeekdayReadingBlockers {
   /** Dates whose morning service has its own Torah reading (Chol HaMoed, Rosh Chodesh, fasts…); it replaces Mon/Thu's. */
@@ -43,21 +54,40 @@ export interface WeekdayReadingBlockers {
 }
 
 /**
- * Where a parsha's weekday (aliyot 1–3) reading falls for one Shabbat: the Monday before, or the
- * Thursday if Monday's morning has a holiday reading, or else Shabbat Mincha of the week before.
- * Only morning readings displace Mon/Thu; a fast-day Mincha or an erev reading does not.
- * Returns undefined when every option is taken.
+ * The three services a parsha's weekday reading belongs to for one Shabbat: the Monday and Thursday
+ * before, and Shabbat Mincha of the week before. Only morning readings displace Mon/Thu; a fast-day
+ * Mincha or an erev reading does not.
  */
-export function weekdayReadingDateFor(shabbat: string, blockers: WeekdayReadingBlockers): string | undefined {
-  for (const offset of WEEKDAY_OFFSETS_BEFORE_SHABBAT) {
-    const candidate = shiftDate(shabbat, -offset);
-    if (!blockers.morningReadingDates.has(candidate)) return candidate;
-  }
-  const mincha = shiftDate(shabbat, -SHABBAT_MINCHA_OFFSET);
-  return blockers.noMinchaDates.has(mincha) ? undefined : mincha;
+export function weekdaySlotsFor(shabbat: string, blockers: WeekdayReadingBlockers): WeekdaySlotDate[] {
+  return SLOT_OFFSETS.map(([slot, offset]) => {
+    const date = shiftDate(shabbat, -offset);
+    const taken = slot === 'mincha' ? blockers.noMinchaDates : blockers.morningReadingDates;
+    return { slot, date, displaced: taken.has(date) };
+  });
 }
 
-/** Every date a parsha's weekday reading occurs on, one per Shabbat it was read. */
+/** The first of one Shabbat's services that isn't displaced, or undefined when every one is. */
+export function weekdayReadingDateFor(shabbat: string, blockers: WeekdayReadingBlockers): string | undefined {
+  return weekdaySlotsFor(shabbat, blockers).find(s => !s.displaced)?.date;
+}
+
+/** Every date a parsha's weekday reading can be read on, across every Shabbat it was read. */
 export function weekdayReadingDates(shabbatDates: readonly string[] | undefined, blockers: WeekdayReadingBlockers): string[] {
-  return (shabbatDates ?? []).flatMap(s => weekdayReadingDateFor(s, blockers) ?? []);
+  return (shabbatDates ?? []).flatMap(s => weekdaySlotsFor(s, blockers).filter(slot => !slot.displaced).map(slot => slot.date));
+}
+
+/**
+ * The week of services to offer: the one holding `selectedDate`, otherwise the one holding the date
+ * autofill would pick. Undefined when the parsha has no available date.
+ */
+export function weekdaySlotsNear(
+  shabbatDates: readonly string[] | undefined,
+  blockers: WeekdayReadingBlockers,
+  selectedDate: string,
+  today: string,
+  direction: AutofillDirection,
+): WeekdaySlotDate[] | undefined {
+  const weeks = (shabbatDates ?? []).map(s => weekdaySlotsFor(s, blockers));
+  const holding = (date: string | undefined) => weeks.find(week => week.some(s => !s.displaced && s.date === date));
+  return holding(selectedDate) ?? holding(pickAutofillDate(weekdayReadingDates(shabbatDates, blockers), today, direction));
 }

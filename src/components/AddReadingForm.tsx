@@ -4,9 +4,10 @@ import { Text, Select, MultiSelect, Button, TextInput, Group, Switch, Radio, Car
 import { DateField } from './shared/DateField.js';
 import { useApp } from '../context/AppContext.js';
 import { countPseukim } from '../compute.js';
-import { fmtDate, toDateStr } from '../utils/format.js';
+import { fmtDate, fmtMonthDay, toDateStr } from '../utils/format.js';
 import { getTodayStr } from '../api.js';
-import { pickAutofillDate, weekdayReadingDates, type AutofillDirection } from '../utils/autofillDate.js';
+import { pickAutofillDate, weekdayReadingDates, weekdaySlotsNear,
+         type AutofillDirection, type WeekdayReadingBlockers, type WeekdaySlot } from '../utils/autofillDate.js';
 import { buildGroupedOptions } from '../utils/form-options.js';
 import { weekdayAliyahLabel, occasionAliyahLabel } from '../utils/aliyahOptions.js';
 import { CATEGORY_LABELS_FORM } from '../constants.js';
@@ -97,6 +98,50 @@ function withSelectAll(data: SelectOption[], allValues: string[], value: string[
     renderPill: ({ option, value: v, onRemove, disabled }: ComboboxRenderPillInput) =>
       v === SELECT_ALL ? null : <Pill withRemoveButton onRemove={onRemove} disabled={disabled}>{option?.label ?? v}</Pill>,
   };
+}
+
+const WEEKDAY_SLOT_LABELS: Record<WeekdaySlot, { button: string; name: string }> = {
+  monday:   { button: 'Mon',            name: 'Monday' },
+  thursday: { button: 'Thu',            name: 'Thursday' },
+  mincha:   { button: 'Mincha',   name: 'Shabbat Mincha' },
+};
+
+/** One button per service of a week's weekday reading; the one matching the form's date is highlighted. */
+function WeekdaySlotPicker({ shabbatDates, blockers, date, direction, onPick }: Readonly<{
+  shabbatDates: readonly string[] | undefined;
+  blockers: WeekdayReadingBlockers;
+  date: string;
+  direction: AutofillDirection;
+  onPick: (date: string) => void;
+}>) {
+  const slots = weekdaySlotsNear(shabbatDates, blockers, date, getTodayStr(), direction);
+  if (!slots) return null;
+  const displaced = slots.filter(s => s.displaced).map(s => WEEKDAY_SLOT_LABELS[s.slot].name);
+  return (
+    <>
+      <SegmentedControl
+        fullWidth
+        size="xs"
+        color="cyan"
+        aria-label="Weekday service"
+        // Wrap rather than clip on narrow phones, and keep the other labels centered beside a wrapped one.
+        styles={{ label: { whiteSpace: 'normal', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' } }}
+        mb={displaced.length ? 4 : 8}
+        value={slots.find(s => !s.displaced && s.date === date)?.date ?? ''}
+        onChange={onPick}
+        data={slots.map(s => ({
+          value: s.date,
+          label: <>{WEEKDAY_SLOT_LABELS[s.slot].button}, <span style={{ whiteSpace: 'nowrap' }}>{fmtMonthDay(s.date)}</span></>,
+          disabled: s.displaced,
+        }))}
+      />
+      {displaced.length > 0 && (
+        <Text size="xs" c="dimmed" mb={8}>
+          {displaced.join(' and ')} {displaced.length > 1 ? 'have their' : 'has its'} own holiday reading that week.
+        </Text>
+      )}
+    </>
+  );
 }
 
 interface AddReadingFormProps {
@@ -263,13 +308,15 @@ export function AddReadingForm({
     return undefined;
   };
 
+  const setDate = (date: string) => setField('date', new Date(date + 'T00:00:00'));
+
   /** The one place the form's date is autofilled, from the date nearest today in the chosen direction. */
   const autoFillDateFrom = (
     sel: Pick<ManageForm, 'parsha' | 'pairId' | 'occasionId'>,
     direction: AutofillDirection = autoFillDirection,
   ) => {
     const date = pickAutofillDate(autoFillDatesFor(sel), getTodayStr(), direction);
-    if (date) setField('date', new Date(date + 'T00:00:00'));
+    if (date) setDate(date);
   };
 
   const handleDirectionChange = (direction: AutofillDirection) => {
@@ -457,6 +504,15 @@ export function AddReadingForm({
           </Group>
         )}
       </Group>
+      {isWeekday && autoFillDate && (
+        <WeekdaySlotPicker
+          shabbatDates={datesByParsha[TLIT[form.parsha] ?? '']}
+          blockers={weekdayBlockers}
+          date={toDateStr(form.date)}
+          direction={autoFillDirection}
+          onPick={setDate}
+        />
+      )}
       <DateField
         label={null}
         placeholder="Pick a date"

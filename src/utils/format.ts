@@ -17,6 +17,11 @@ export function fmtDate(dateStr: string): string {
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+/** A 'YYYY-MM-DD' date without its year, e.g. "Jan 5", for tight spaces. */
+export function fmtMonthDay(dateStr: string): string {
+  return new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 /** Long-form date for delete-confirm previews, e.g. "January 5, 2026". Expects a 'YYYY-MM-DD' string. */
 export function fmtLongDate(dateStr: string | null | undefined): string {
   return dateStr

@@ -221,7 +221,8 @@ export function estimateCompletionFromStats(
 
 /** A year's chart entry, created on first use. */
 function yearEntryFor(byYear: Record<number, YearEntry>, yr: number): YearEntry {
-  return (byYear[yr] ??= { newAliyot: 0, newPseukim: 0, uniquePseukim: 0 });
+  byYear[yr] ??= { newAliyot: 0, newPseukim: 0, uniquePseukim: 0 };
+  return byYear[yr];
 }
 
 function isCountRead(r: MappedRow, seferOk: boolean, isRead: boolean, filters: Filters): boolean {

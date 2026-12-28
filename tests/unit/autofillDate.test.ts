@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { pickAutofillDate, shiftDate, weekdayReadingDateFor, weekdayReadingDates } from '../../src/utils/autofillDate.ts';
+import { pickAutofillDate, shiftDate, weekdayReadingDateFor, weekdayReadingDates,
+         weekdaySlotsFor, weekdaySlotsNear } from '../../src/utils/autofillDate.ts';
 
 describe('shiftDate', () => {
   it('moves forward and backward across month and year boundaries', () => {
@@ -101,11 +102,62 @@ describe('weekdayReadingDateFor', () => {
 describe('weekdayReadingDates', () => {
   const none = { morningReadingDates: new Set<string>(), noMinchaDates: new Set<string>() };
 
-  it('maps every Shabbat the parsha was read to its weekday date, skipping unresolvable ones', () => {
-    expect(weekdayReadingDates(['2025-10-18', '2026-10-17'], none)).toEqual(['2025-10-13', '2026-10-12']);
+  it('lists every service of every Shabbat the parsha was read', () => {
+    expect(weekdayReadingDates(['2025-10-18', '2026-10-17'], none))
+      .toEqual(['2025-10-13', '2025-10-16', '2025-10-11', '2026-10-12', '2026-10-15', '2026-10-10']);
+  });
+
+  it('leaves out displaced services', () => {
+    const blockers = { morningReadingDates: new Set(['2026-10-12']), noMinchaDates: new Set(['2026-10-10']) };
+    expect(weekdayReadingDates(['2026-10-17'], blockers)).toEqual(['2026-10-15']);
   });
 
   it('returns nothing for an unknown parsha', () => {
     expect(weekdayReadingDates(undefined, none)).toEqual([]);
+  });
+});
+
+describe('weekdaySlotsFor', () => {
+  it('gives Monday, Thursday and the previous Shabbat Mincha, in that order', () => {
+    const none = { morningReadingDates: new Set<string>(), noMinchaDates: new Set<string>() };
+    expect(weekdaySlotsFor('2026-10-10', none)).toEqual([
+      { slot: 'monday',   date: '2026-10-05', displaced: false },
+      { slot: 'thursday', date: '2026-10-08', displaced: false },
+      { slot: 'mincha',   date: '2026-10-03', displaced: false },
+    ]);
+  });
+
+  it('marks each displaced service by its own blocker set', () => {
+    // A morning reading on the Mincha date doesn't displace Mincha, and vice versa.
+    const blockers = {
+      morningReadingDates: new Set(['2026-10-08', '2026-10-03']),
+      noMinchaDates:       new Set(['2026-10-05']),
+    };
+    expect(weekdaySlotsFor('2026-10-10', blockers).map(s => s.displaced)).toEqual([false, true, false]);
+    expect(weekdaySlotsFor('2026-10-10', { ...blockers, noMinchaDates: new Set(['2026-10-03']) })[2]?.displaced).toBe(true);
+  });
+});
+
+describe('weekdaySlotsNear', () => {
+  const none = { morningReadingDates: new Set<string>(), noMinchaDates: new Set<string>() };
+  const shabbatot = ['2025-10-18', '2026-10-17'];
+  const mondayOf = (week: ReturnType<typeof weekdaySlotsNear>) => week?.[0]?.date;
+
+  it('returns the week holding the selected date, whatever today is', () => {
+    expect(mondayOf(weekdaySlotsNear(shabbatot, none, '2025-10-16', '2026-10-01', 'upcoming'))).toBe('2025-10-13');
+  });
+
+  it('otherwise returns the week of the nearest date in the chosen direction', () => {
+    expect(mondayOf(weekdaySlotsNear(shabbatot, none, '', '2026-01-01', 'upcoming'))).toBe('2026-10-12');
+    expect(mondayOf(weekdaySlotsNear(shabbatot, none, '', '2026-01-01', 'recent'))).toBe('2025-10-13');
+  });
+
+  it('ignores a selected date that is only a displaced service', () => {
+    const blockers = { ...none, morningReadingDates: new Set(['2025-10-13']) };
+    expect(mondayOf(weekdaySlotsNear(shabbatot, blockers, '2025-10-13', '2026-01-01', 'upcoming'))).toBe('2026-10-12');
+  });
+
+  it('returns undefined when the parsha has no dates', () => {
+    expect(weekdaySlotsNear(undefined, none, '', '2026-01-01', 'upcoming')).toBeUndefined();
   });
 });
