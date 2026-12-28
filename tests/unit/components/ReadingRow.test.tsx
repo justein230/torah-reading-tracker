@@ -74,10 +74,10 @@ describe('ReadingRow', () => {
     expect(screen.getByText(/RE-READ/i)).toBeInTheDocument();
   });
 
-  it('reread entry hides occasion and location', () => {
+  it("reread entry shows its own occasion and location", () => {
     renderWithProviders(<ReadingRow r={{ ...baseEntry, reread: true, occasion: 'Shabbat', location: 'Shul' }} />);
-    expect(screen.queryByText(/Shabbat/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Shul/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Shabbat/)).toBeInTheDocument();
+    expect(screen.getByText(/Shul/)).toBeInTheDocument();
   });
 
   it('renders custom actions slot', () => {

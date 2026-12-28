@@ -27,6 +27,25 @@ describe('collectReadings — double parsha is decided per date', () => {
   });
 });
 
+describe('collectReadings — a re-read has its own occasion and location', () => {
+  const row = makeRow({
+    directOrig: '2024-01-06', orig: '2024-01-06', occasion: 'Shabbat Chazon', location: 'First shul',
+    hasFuture: true, futDates: ['2025-04-05'],
+  });
+  const withRereads = { ...FILTERS, includeFutureDates: true };
+  const details = (entries: ReturnType<typeof collectReadings>) => entries.map(e => [e.occasion, e.location]);
+
+  it('takes them from the record of that date', () => {
+    const out = collectReadings([row], withRereads, (_parsha, _aliyah, date) =>
+      (date === '2025-04-05' ? { occasion: 'Bar Mitzvah', location: 'Second shul' } : undefined));
+    expect(details(out)).toEqual([['Shabbat Chazon', 'First shul'], ['Bar Mitzvah', 'Second shul']]);
+  });
+
+  it("never shows the first read's when there is no record", () => {
+    expect(details(collectReadings([row], withRereads))[1]).toEqual(['', '']);
+  });
+});
+
 describe('collectReadings — holiday-derived suppression', () => {
   it('keeps a genuinely-read standard aliyah (directOrig set)', () => {
     const row = makeRow({ isRead: true, orig: '2024-03-01', directOrig: '2024-03-01', yearRead: 2024 });

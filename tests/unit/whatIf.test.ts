@@ -99,6 +99,14 @@ describe('withHypotheticalOccasionDate / WeekdayDate / HosafahDate', () => {
     expect(hyp.isReadFuture).toBe(true);
   });
 
+  // The yearly figures read every date from allDates, so a preview has to move those too.
+  it('moves allDates with a picked date, and empties them on revert', () => {
+    expect(withHypotheticalWeekdayDate(makeWA(), '2099-06-01').allDates).toEqual(['2099-06-01']);
+    expect(withHypotheticalOccasionDate(makeOA(), '2099-06-01').allDates).toEqual(['2099-06-01']);
+    expect(revertWeekday(makeWA()).allDates).toEqual([]);
+    expect(revertOccasion(makeOA()).allDates).toEqual([]);
+  });
+
   it('flips a hosafah to future-read', () => {
     const hyp = withHypotheticalHosafahDate(makeHR(), '2099-06-01');
     expect(hyp.dateRead).toBe('2099-06-01');

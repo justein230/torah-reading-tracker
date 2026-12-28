@@ -52,11 +52,11 @@ export function revertRow(r: MappedRow): MappedRow {
 }
 
 export function withHypotheticalOccasionDate(oa: MappedOccasionAliyah, date: string): MappedOccasionAliyah {
-  return { ...oa, orig: date, isRead: true, isReadPast: false, isReadFuture: true };
+  return { ...oa, orig: date, allDates: [date], isRead: true, isReadPast: false, isReadFuture: true };
 }
 
 export function withHypotheticalWeekdayDate(wa: MappedWeekdayAliyah, date: string): MappedWeekdayAliyah {
-  return { ...wa, dateRead: date, isReadPast: false, isReadFuture: true };
+  return { ...wa, dateRead: date, allDates: [date], isReadPast: false, isReadFuture: true };
 }
 
 export function withHypotheticalHosafahDate(hr: MappedHosafah, date: string): MappedHosafah {
@@ -67,11 +67,11 @@ export function withHypotheticalHosafahDate(hr: MappedHosafah, date: string): Ma
    unread, used when a real future reading is deliberately left out of a what-if pick list (the
    user "un-scheduled" it in the preview). Mirrors revertRow for standard aliyot. */
 export function revertOccasion(oa: MappedOccasionAliyah): MappedOccasionAliyah {
-  return { ...oa, orig: '', isRead: false, isReadPast: false, isReadFuture: false, ...NO_OVERLAP };
+  return { ...oa, orig: '', allDates: [], isRead: false, isReadPast: false, isReadFuture: false, ...NO_OVERLAP };
 }
 
 export function revertWeekday(wa: MappedWeekdayAliyah): MappedWeekdayAliyah {
-  return { ...wa, dateRead: '', isReadPast: false, isReadFuture: false, ...NO_OVERLAP };
+  return { ...wa, dateRead: '', allDates: [], isReadPast: false, isReadFuture: false, ...NO_OVERLAP };
 }
 
 export function revertHosafah(hr: MappedHosafah): MappedHosafah {

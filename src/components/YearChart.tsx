@@ -111,7 +111,7 @@ export function YearChart({ stats }: Readonly<YearChartProps>) {
                 if (filters.pctMode === 'aliyot') {
                   pct = yd ? fmtPct(yd.aliyot, stats.totalAliyot) : '0.00';
                 } else {
-                  pct = yd ? yd.pct.toFixed(2) : '0.00';
+                  pct = yd ? fmtPct(yd.uniquePseukim, stats.totalPseukim) : '0.00';
                 }
                 return [`Year ${yr}`, `${yd?.aliyot ?? 0} aliyot  •  ${yd?.uniquePseukim ?? 0} pseukim`, `${pct}%`];
               },
@@ -125,7 +125,7 @@ export function YearChart({ stats }: Readonly<YearChartProps>) {
                 if (filters.pctMode === 'aliyot') {
                   pct = fmtPct(sd.aliyot, stats.totalAliyot);
                 } else {
-                  pct = sd.pct.toFixed(2);
+                  pct = fmtPct(sd.uniquePseukim, stats.totalPseukim);
                 }
                 return [`${en}: ${sd.aliyot} aliyot  •  ${sd.uniquePseukim} pseukim`, `${pct}%`];
               },

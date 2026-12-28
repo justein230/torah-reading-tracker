@@ -25,9 +25,9 @@ export function ReadingRow({ r, compact = false, actions = null }: Readonly<Read
   const { SEFER_MAP, TLIT } = useApp();
   const seferMeta = SEFER_MAP[r.sefer];
   const color     = seferMeta?.color ?? '#888';
-  const occasion  = !r.reread && r.occasion ? ` · ${r.occasion}` : '';
-  const note      = !r.reread && r.note     ? ` · ${r.note}`     : '';
-  const location  = !r.reread && r.location ? ` · ${r.location}` : '';
+  const occasion  = r.occasion ? ` · ${r.occasion}` : '';
+  const note      = r.note     ? ` · ${r.note}`     : '';
+  const location  = r.location ? ` · ${r.location}` : '';
   const bg        = r.reread ? `${color}0f` : 'transparent';
   const borderStyle = r.reread
     ? { borderLeft: `3px dashed ${color}` }

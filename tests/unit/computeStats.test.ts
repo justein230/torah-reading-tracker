@@ -992,3 +992,67 @@ describe('committedPseukimOf', () => {
     expect(committedPseukimOf(bs) - effectivePseukimOf(bs)).toBe(37);
   });
 });
+
+describe('computeStats — yearly pseukim cover every kind of reading', () => {
+  // One 100-pasuk aliyah (Genesis 1:1–100), read as a standard aliyah in 2024.
+  const standard = makeRow({ isRead: true, isReadPast: true, yearRead: 2024, allYears: [2024] });
+  const verses = (from: number, to: number) => ({ chapterStart: 1, verseStart: from, chapterEnd: 1, verseEnd: to, pseukim: to - from + 1 });
+  const weekday = (dates: string[], from = 1, to = 10) => makeWA({ ...verses(from, to), dateRead: dates[0]!, allDates: dates });
+  const stats = (rows: MappedRow[], weekdays: ReturnType<typeof weekday>[], filters = NO_FILTERS) =>
+    computeStats(rows, [], SEFER_ORDER, SEFER_MAP, filters, weekdays);
+
+  it('credits a pasuk to the first year any reading covered it', () => {
+    const s = stats([standard], [weekday(['2014-01-13'])]);
+    expect(s.byYear[2014]?.newPseukim).toBe(10);
+    expect(s.byYear[2024]?.newPseukim).toBe(90);
+    expect(s.byYear[2014]?.newAliyot).toBe(0);
+    expect(s.byYear[2024]?.newAliyot).toBe(1);
+  });
+
+  it('running total of newPseukim matches the overall pseukim read', () => {
+    const unread = makeRow();
+    const s = stats([unread], [weekday(['2014-01-13', '2025-01-06'])]);
+    const total = Object.values(s.byYear).reduce((sum, y) => sum + y.newPseukim, 0);
+    expect(total).toBe(effectivePseukimOf(s));
+    expect(total).toBe(10);
+  });
+
+  it('counts each pasuk once per year, and again in a later year', () => {
+    const s = stats([standard], [weekday(['2024-01-15', '2024-03-04', '2025-01-06'])]);
+    expect(s.byYear[2024]?.uniquePseukim).toBe(100);
+    expect(s.byYear[2024]?.bySef['Genesis']?.uniquePseukim).toBe(100);
+    expect(s.byYear[2025]?.uniquePseukim).toBe(10);
+    expect(s.byYear[2025]?.aliyot).toBe(0); // aliyot stay standard aliyot only
+  });
+
+  it('includes holiday and hosafah readings, on every date', () => {
+    const oa: MappedOccasionAliyah = makeOA({ ...verses(1, 10), allDates: ['2023-04-06', '2025-04-13'] });
+    const hr = makeHosafah({ ...verses(11, 15), dateRead: '2023-05-06' });
+    const s = computeStats([makeRow()], [oa], SEFER_ORDER, SEFER_MAP, NO_FILTERS, [], [hr]);
+    expect(s.byYear[2023]?.uniquePseukim).toBe(15);
+    expect(s.byYear[2025]?.uniquePseukim).toBe(10);
+  });
+
+  it('keeps scheduled readings apart, adding only what the past ones have not covered that year', () => {
+    const nextYear = new Date().getFullYear() + 1;
+    const done = stats([standard], [weekday([`${nextYear}-01-04`])]);
+    expect(done.byYearFuture[nextYear]?.uniquePseukim).toBe(10);
+    expect(done.byYear[nextYear]).toBeUndefined();
+
+    const rereadThisYear = makeRow({ isRead: true, isReadPast: true, yearRead: 2024, hasFuture: true, futDates: [`${nextYear}-01-01`] });
+    const both = stats([rereadThisYear], [weekday([`${nextYear}-01-04`])], { ...NO_FILTERS, includeFutureDates: true });
+    expect(both.byYearFuture[nextYear]?.uniquePseukim ?? 0).toBe(0);
+    expect(both.byYear[nextYear]?.uniquePseukim).toBe(100);
+  });
+
+  it('applies the year filter to past special readings', () => {
+    const s = stats([makeRow()], [weekday(['2014-01-13', '2025-01-06'])], { ...NO_FILTERS, years: [2025] });
+    expect(s.byYear[2014]).toBeUndefined();
+    expect(s.byYear[2025]?.newPseukim).toBe(10);
+  });
+
+  it('leaves out verses outside the standard aliyot', () => {
+    const s = stats([makeRow()], [weekday(['2025-01-06'], 101, 110)]);
+    expect(s.byYear[2025]?.uniquePseukim).toBe(0);
+  });
+});

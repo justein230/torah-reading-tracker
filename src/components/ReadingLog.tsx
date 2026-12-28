@@ -290,7 +290,7 @@ export default function ReadingLog() {
   const today = useToday();
 
   const readings = [
-    ...collectReadings(allRows, filters),
+    ...collectReadings(allRows, filters, (parsha, aliyah, date) => crud.readingsById.get(readingKey(parsha, aliyah, date))),
     ...collectSpecialEntries(specialReadings, occasionAliyot, stats, filters),
     ...collectWeekdayEntries(weekdayReadings, stats, filters),
     ...collectHosafotEntries(hosafotReadings, stats, filters),

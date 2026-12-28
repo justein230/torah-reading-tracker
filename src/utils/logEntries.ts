@@ -2,7 +2,7 @@ import { isSeferAllowed, countUniquePseukim } from '../compute.js';
 import { isSaturday, isMinchaOccasion } from './occasionDates.js';
 import type {
   MappedRow, MappedHosafah, WeekdayReadingRecord, MappedOccasionAliyah,
-  SpecialReadingRecord, Filters, Stats, LogEntry, SeferMeta,
+  SpecialReadingRecord, ReadingRecord, Filters, Stats, LogEntry, SeferMeta,
 } from '../types/index.js';
 
 /** Which underlying table a display row came from — used to route edit/delete to the right handler. */
@@ -60,12 +60,19 @@ function standardEntry(r: MappedRow, date: string, year: number, reread: boolean
   return { ...r, readAsDouble: r.doubleDates.includes(date), displayDate: date, displayYear: year, reread, kind: 'standard', service: 'morning' };
 }
 
-/** Push one entry per re-read date that passes the year filter. */
-function addFutureReadings(readings: DisplayEntry[], r: MappedRow, filters: Filters): void {
+/** The stored record of one standard aliyah on one date, for what differs from one read to the next. */
+export type StandardRecordFor = (parsha: string, aliyah: string | number, date: string) => Pick<ReadingRecord, 'occasion' | 'location'> | undefined;
+
+/**
+ * Push one entry per re-read date that passes the year filter. The row's occasion and location are
+ * the first read's, so each re-read takes its own from its record.
+ */
+function addFutureReadings(readings: DisplayEntry[], r: MappedRow, filters: Filters, recordFor: StandardRecordFor): void {
   for (const dateStr of r.futDates) {
     const rereadYear = yearOf(dateStr);
     if (yearAllowed(rereadYear, filters)) {
-      readings.push(standardEntry(r, dateStr, rereadYear, true));
+      const record = recordFor(r.parsha, r.aliyah, dateStr);
+      readings.push({ ...standardEntry(r, dateStr, rereadYear, true), occasion: record?.occasion ?? '', location: record?.location ?? '' });
     }
   }
 }
@@ -76,7 +83,7 @@ function addFutureReadings(readings: DisplayEntry[], r: MappedRow, filters: Filt
  * their standard division) has an empty `directOrig` and is suppressed here — the holiday
  * readings that produced it surface separately via collectSpecialEntries.
  */
-export function collectReadings(allRows: MappedRow[], filters: Filters): DisplayEntry[] {
+export function collectReadings(allRows: MappedRow[], filters: Filters, recordFor: StandardRecordFor = () => undefined): DisplayEntry[] {
   const readings: DisplayEntry[] = [];
   for (const r of allRows) {
     if (!isSeferAllowed(r.sefer, filters)) continue;
@@ -86,7 +93,7 @@ export function collectReadings(allRows: MappedRow[], filters: Filters): Display
         readings.push(standardEntry(r, r.directOrig, year, false));
       }
     }
-    if (filters.includeFutureDates && r.hasFuture) addFutureReadings(readings, r, filters);
+    if (filters.includeFutureDates && r.hasFuture) addFutureReadings(readings, r, filters, recordFor);
   }
   return readings;
 }

@@ -231,26 +231,27 @@ export function estimateCompletionFromStats(
   return estimateCompletion(allRows, forecastConfig, stats, seferMap, specialReads);
 }
 
+/** A year's chart entry and its share for one sefer, created on first use. */
+function yearEntryFor(byYear: Record<number, YearEntry>, SEFER_MAP: Record<string, SeferMeta>, yr: number, sefer: string) {
+  const en = SEFER_MAP[sefer]?.en ?? sefer;
+  const yearEntry = (byYear[yr] ??= { aliyot: 0, pseukim: 0, newAliyot: 0, newPseukim: 0, uniquePseukim: 0, occasions: [], bySef: {} });
+  const sefEntry  = (yearEntry.bySef[en] ??= { aliyot: 0, pseukim: 0, uniquePseukim: 0 });
+  return { yearEntry, sefEntry };
+}
+
 function addToYear(
   byYear: Record<number, YearEntry>,
   SEFER_MAP: Record<string, SeferMeta>,
   yr: number,
   sefer: string,
   pseukim: number,
-  pct: number,
   occasion: string | null,
 ): void {
-  const en = SEFER_MAP[sefer]?.en ?? sefer;
-  byYear[yr] ??= { aliyot: 0, pseukim: 0, newAliyot: 0, newPseukim: 0, uniquePseukim: 0, pct: 0, occasions: [], bySef: {} };
-  const yearEntry = byYear[yr];
+  const { yearEntry, sefEntry } = yearEntryFor(byYear, SEFER_MAP, yr, sefer);
   yearEntry.aliyot++;
   yearEntry.pseukim += pseukim;
-  yearEntry.pct     += pct;
-  yearEntry.bySef[en] ??= { aliyot: 0, pseukim: 0, uniquePseukim: 0, pct: 0 };
-  const sefEntry = yearEntry.bySef[en];
   sefEntry.aliyot++;
   sefEntry.pseukim += pseukim;
-  sefEntry.pct     += pct;
   if (occasion && !yearEntry.occasions.includes(occasion))
     yearEntry.occasions.push(occasion);
 }
@@ -284,11 +285,42 @@ function processChartYears(
   filters: Filters,
 ): void {
   if (r.yearRead === null) return;
-  addToYear(byYear, SEFER_MAP, r.yearRead, r.sefer, r.pseukim, r.pct, r.occasion);
+  addToYear(byYear, SEFER_MAP, r.yearRead, r.sefer, r.pseukim, r.occasion);
   if (filters.includeFutureDates && r.hasFuture) {
     for (const dateStr of r.futDates)
-      addToYear(byYear, SEFER_MAP, yearOf(dateStr), r.sefer, r.pseukim, r.pct, null);
+      addToYear(byYear, SEFER_MAP, yearOf(dateStr), r.sefer, r.pseukim, null);
   }
+}
+
+/** The pseukim of one reading, filed under one of the years it was read in. */
+type YearRead = { range: ReadableRange; year: number };
+
+/** A standard row's read years: its first read, plus its re-reads when the filter includes them. */
+function standardYearReads(rows: MappedRow[], filters: Filters): YearRead[] {
+  return rows.flatMap(r => {
+    if (r.yearRead === null) return [];
+    const rereadYears = filters.includeFutureDates && r.hasFuture ? r.futDates.map(yearOf) : [];
+    return [r.yearRead, ...rereadYears].map(year => ({ range: r, year }));
+  });
+}
+
+/**
+ * Every date of every holiday, weekday and hosafah reading, split into done and scheduled. The year
+ * filter applies to the done ones only, as it does to standard aliyot.
+ */
+function specialYearReads({ occasionAliyot, weekdayAliyot, hosafotReadings }: SpecialReadings, filters: Filters): { past: YearRead[]; future: YearRead[] } {
+  const today = localDateStr();
+  const dated = [
+    ...occasionAliyot.map(oa => ({ range: oa, dates: oa.allDates })),
+    ...weekdayAliyot.map(wa => ({ range: wa, dates: wa.allDates })),
+    ...hosafotReadings.map(hr => ({ range: hr, dates: hr.dateRead ? [hr.dateRead] : [] })),
+  ]
+    .filter(({ range }) => isSeferAllowed(range.sefer, filters))
+    .flatMap(({ range, dates }) => dates.map(date => ({ range, date, year: yearOf(date) })));
+  return {
+    past:   dated.filter(r => r.date <= today && (!filters.years.length || filters.years.includes(r.year))),
+    future: dated.filter(r => r.date > today),
+  };
 }
 
 type ReadableRange = {
@@ -619,45 +651,63 @@ function processStandardRow(r: MappedRow, ctx: StatsCtx, acc: RowAccum): void {
   if (seferOk) processChartEntries(ctx.byYear, ctx.byYearFuture, ctx.SEFER_MAP, r, ctx.filters);
 }
 
-function applyNewCounts(filteredRows: MappedRow[], byYear: Record<number, YearEntry>, seferMap: Record<string, SeferMeta>): void {
-  const seenVKeys = new Set<string>();
-  for (const r of [...filteredRows].sort((a, b) => (a.yearRead ?? 0) - (b.yearRead ?? 0))) {
-    if (r.yearRead === null) continue;
-    const entry = byYear[r.yearRead];
-    if (!entry) continue;
-    entry.newAliyot++;
-    entry.newPseukim += addNewKeysToSet(verseKeysForRange(r, seferMap), seenVKeys);
+/** The verse keys of a reading that fall in the standard aliyot, which is what the totals are measured against. */
+function standardKeysOf(range: ReadableRange, ctx: StatsCtx): string[] {
+  return verseKeysForRange(range, ctx.SEFER_MAP).filter(key => ctx.standardVerseKeys.has(key));
+}
+
+/**
+ * newPseukim credits each pasuk to the first year any kind of reading covered it, so the running
+ * total over the years matches the overall pseukim read. newAliyot counts standard aliyot only.
+ */
+function applyNewCounts(filteredRows: MappedRow[], reads: YearRead[], ctx: StatsCtx): void {
+  for (const r of filteredRows) {
+    if (r.yearRead !== null) yearEntryFor(ctx.byYear, ctx.SEFER_MAP, r.yearRead, r.sefer).yearEntry.newAliyot++;
+  }
+  const seen = new Set<string>();
+  for (const { range, year } of [...reads].sort((a, b) => a.year - b.year)) {
+    yearEntryFor(ctx.byYear, ctx.SEFER_MAP, year, range.sefer).yearEntry.newPseukim += addNewKeysToSet(standardKeysOf(range, ctx), seen);
   }
 }
 
-function applyUniquePseukim(filteredRows: MappedRow[], byYear: Record<number, YearEntry>, seferMap: Record<string, SeferMeta>, filters: Filters): void {
-  const yearVKeyMap = new Map<string, Set<string>>();
-  const getVKeys = (key: string): Set<string> => {
-    if (!yearVKeyMap.has(key)) yearVKeyMap.set(key, new Set());
-    return yearVKeyMap.get(key) as Set<string>;
+/**
+ * uniquePseukim counts each pasuk once per year (overall and per sefer), however many readings of
+ * any kind covered it. Keys already in `seen` aren't counted again, so passing the past reads' map
+ * on to the scheduled ones leaves only what they add to that year.
+ */
+function applyUniquePseukim(reads: YearRead[], byYear: Record<number, YearEntry>, seen: Map<string, Set<string>>, ctx: StatsCtx): void {
+  const seenIn = (key: string): Set<string> => {
+    let keys = seen.get(key);
+    if (!keys) { keys = new Set(); seen.set(key, keys); }
+    return keys;
   };
-  const applyForYear = (yr: number, r: MappedRow): void => {
-    const entry = byYear[yr];
-    if (!entry) return;
-    const en = seferMap[r.sefer]?.en ?? r.sefer;
-    const keys = verseKeysForRange(r, seferMap);
-    entry.uniquePseukim += addNewKeysToSet(keys, getVKeys(`${yr}`));
-    const sefEntry = entry.bySef[en];
-    if (sefEntry) sefEntry.uniquePseukim += addNewKeysToSet(keys, getVKeys(`${yr}|${en}`));
-  };
-  for (const r of filteredRows) {
-    if (r.yearRead === null) continue;
-    applyForYear(r.yearRead, r);
-    if (filters.includeFutureDates && r.hasFuture) {
-      for (const dateStr of r.futDates) applyForYear(yearOf(dateStr), r);
-    }
+  for (const { range, year } of reads) {
+    const { yearEntry, sefEntry } = yearEntryFor(byYear, ctx.SEFER_MAP, year, range.sefer);
+    const keys = standardKeysOf(range, ctx);
+    yearEntry.uniquePseukim += addNewKeysToSet(keys, seenIn(`${year}`));
+    sefEntry.uniquePseukim  += addNewKeysToSet(keys, seenIn(`${year}|${range.sefer}`));
   }
+}
+
+/** Fills the yearly pseukim figures from every kind of reading. Runs after the standard rows. */
+function applyYearPseukim(allRows: MappedRow[], filteredRows: MappedRow[], special: SpecialReadings, ctx: StatsCtx): void {
+  const specialReads = specialYearReads(special, ctx.filters);
+  const past   = [...standardYearReads(filteredRows, ctx.filters), ...specialReads.past];
+  const future = [
+    ...standardYearReads(allRows.filter(r => r.isReadFuture && isSeferAllowed(r.sefer, ctx.filters)), ctx.filters),
+    ...specialReads.future,
+  ];
+  applyNewCounts(filteredRows, past, ctx);
+  const seen = new Map<string, Set<string>>();
+  applyUniquePseukim(past,   ctx.byYear,       seen, ctx);
+  applyUniquePseukim(future, ctx.byYearFuture, seen, ctx);
 }
 
 /**
  * Aggregates reading statistics across all aliyot, respecting active filters.
  * Returns totals (aliyot, pseukim, pct), per-sefer breakdowns (bySefer),
- * per-year chart data (byYear for past readings, byYearFuture for future re-reads),
+ * per-year chart data (byYear for past readings, byYearFuture for scheduled ones; aliyot there are
+ * standard aliyot, pseukim cover every kind of reading),
  * and the filtered row array used for downstream display.
  */
 export function computeStats(allRows: MappedRow[], occasionAliyot: MappedOccasionAliyah[], SEFER_ORDER: string[], SEFER_MAP: Record<string, SeferMeta>, filters: Filters, weekdayAliyot: MappedWeekdayAliyah[] = [], hosafotReadings: MappedHosafah[] = []): Stats {
@@ -685,14 +735,7 @@ export function computeStats(allRows: MappedRow[], occasionAliyot: MappedOccasio
     processStandardRow(r, ctx, acc);
   }
 
-  // Second pass: compute newPseukim/newAliyot per year (deduplicated, chronological order).
-  // filteredRows contains only first-reads; sorting by year ensures earlier readings claim new pseukim first.
-  applyNewCounts(acc.filteredRows, ctx.byYear, ctx.SEFER_MAP);
-
-  // Third pass: compute uniquePseukim per year (within-year deduplicated; mirrors processChartYears).
-  // Overlapping aliyot (e.g. maftir inside aliyah 7) don't double-count within the same year,
-  // but re-reads in a later year are counted again (unlike newPseukim which is globally unique).
-  applyUniquePseukim(acc.filteredRows, ctx.byYear, ctx.SEFER_MAP, filters);
+  applyYearPseukim(allRows, acc.filteredRows, { occasionAliyot, weekdayAliyot, hosafotReadings }, ctx);
 
   const { specialReadPseukim, specialTotalPseukim, specialFuturePseukim } =
     processSpecialStats(occasionAliyot, weekdayAliyot, hosafotReadings, ctx);

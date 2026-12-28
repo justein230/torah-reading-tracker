@@ -172,9 +172,8 @@ export function WhatIfPreview({ opened, onClose }: WhatIfPreviewProps) {
   // building up to the full preview — the main point of this feature. Each row also shows its
   // own marginal contribution (the delta from the previous row's running total), plus the total
   // pseukim read/scheduled in that row's calendar year (past-read + this preview's future picks
-  // dated in the same year). The past side uses uniquePseukim (within-year deduplicated, as
-  // computeStats already does for byYear); the future side uses raw pseukim — computeStats never
-  // runs the same dedup pass over byYearFuture, so uniquePseukim there is always 0.
+  // dated in the same year). computeStats counts each pasuk once per year, and byYearFuture holds
+  // only what the scheduled readings add, so the two sum without double counting.
   const cumulativeByRow = useMemo(() => {
     const running = new Map<string, { committed: number; pct: number; deltaPseukim: number; deltaPct: number; year: number; yearPseukim: number }>();
     const totalPseukim = stats?.totalPseukim ?? 0;
@@ -188,7 +187,7 @@ export function WhatIfPreview({ opened, onClose }: WhatIfPreviewProps) {
       const deltaPseukim = committed - prevCommitted;
       const deltaPct = totalPseukim > 0 ? deltaPseukim / totalPseukim * 100 : 0;
       const year = yearOf(p.date);
-      const yearPseukim = (s.byYear[year]?.uniquePseukim ?? 0) + (s.byYearFuture[year]?.pseukim ?? 0);
+      const yearPseukim = (s.byYear[year]?.uniquePseukim ?? 0) + (s.byYearFuture[year]?.uniquePseukim ?? 0);
       running.set(pickId(p), { committed, pct, deltaPseukim, deltaPct, year, yearPseukim });
       prevCommitted = committed;
     }
