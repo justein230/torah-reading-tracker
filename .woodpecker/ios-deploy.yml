@@ -3,7 +3,8 @@
 # Mac agent and uploads it to TestFlight.
 #
 # Needs the secrets asc_key_id, asc_issuer_id and asc_key_p8 (App Store Connect team API key,
-# the full contents of the .p8 file), allowed on the `deployment` event.
+# the full contents of the .p8 file), plus signing_p12_base64 and signing_p12_password (an Apple
+# Development certificate and private key), all allowed on the `deployment` event.
 # The Mac must already have Xcode 27 selected, its license accepted and first launch run.
 # Workflow-level `when` has no `environment` filter, so match the deploy target by expression.
 when:
@@ -56,11 +57,30 @@ steps:
         from_secret: asc_issuer_id
       ASC_KEY_P8:
         from_secret: asc_key_p8
+      SIGNING_P12_BASE64:
+        from_secret: signing_p12_base64
+      SIGNING_P12_PASSWORD:
+        from_secret: signing_p12_password
     commands:
       - |
+        set -e
         keydir=$(mktemp -d)
-        trap 'rm -rf "$keydir"' EXIT
+        keychain="$keydir/build.keychain-db"
+        trap 'security delete-keychain "$keychain" 2>/dev/null; rm -rf "$keydir"' EXIT
         printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
+
+        # The agent is a service account with no login keychain, so sign from a throwaway one.
+        # Importing the certificate also stops Xcode creating a new one on every run.
+        keychain_password=$(openssl rand -hex 24)
+        security create-keychain -p "$keychain_password" "$keychain"
+        security set-keychain-settings "$keychain"
+        security unlock-keychain -p "$keychain_password" "$keychain"
+        printf '%s' "$SIGNING_P12_BASE64" | base64 --decode > "$keydir/cert.p12"
+        security import "$keydir/cert.p12" -k "$keychain" -P "$SIGNING_P12_PASSWORD" -T /usr/bin/codesign
+        security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+        security list-keychains -d user -s "$keychain"
+        security default-keychain -d user -s "$keychain"
+
         xcodebuild archive \
           -project ios/App/App.xcodeproj -scheme App -configuration Release \
           -destination 'generic/platform=iOS' -archivePath ios/App/build/App.xcarchive \
