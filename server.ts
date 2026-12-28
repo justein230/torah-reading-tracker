@@ -446,6 +446,8 @@ app.delete('/api/readings/special/:id', async (req, res) => {
 
 app.get('/api/weekday-aliyot', async (_req, res) => { res.json(await repo.fetchWeekdayAliyot()); });
 
+app.get('/api/readings/weekday', async (_req, res) => { res.json(await repo.fetchWeekdayReadings()); });
+
 app.post('/api/readings/weekday', async (req, res) => {
   res.status(201).json(await repo.postWeekdayReading(bodyOrEmpty(req)));
 });

@@ -213,12 +213,14 @@ export const weekdayAliyot = sqliteTable('weekday_aliyot', {
 
 export const weekdayReadings = sqliteTable('weekday_readings', {
   id:              integer('id').primaryKey(),
-  weekdayAliyahId: integer('weekday_aliyah_id').notNull().unique().references(() => weekdayAliyot.id, { onDelete: 'cascade' }),
+  weekdayAliyahId: integer('weekday_aliyah_id').notNull().references(() => weekdayAliyot.id, { onDelete: 'cascade' }),
   dateRead:        text('date_read').notNull(),
   note:            text('note'),
   location:        text('location'),
   createdAt:       text('created_at').notNull().default(sql`(date('now'))`),
-});
+}, (t) => [
+  unique('idx_weekday_readings_aliyah_date').on(t.weekdayAliyahId, t.dateRead),
+]);
 
 export const hosafotReadings = sqliteTable('hosafot_readings', {
   id:             integer('id').primaryKey(),

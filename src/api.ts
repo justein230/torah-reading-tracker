@@ -1,4 +1,4 @@
-import type { RawRow, MappedRow, RawOccasionAliyahRow, MappedOccasionAliyah, RawSpecialReadingRow, SpecialReadingRecord, RawWeekdayAliyahRow, MappedWeekdayAliyah, RawHosafahRow, MappedHosafah } from './types/index.js';
+import type { RawRow, MappedRow, RawOccasionAliyahRow, MappedOccasionAliyah, RawSpecialReadingRow, SpecialReadingRecord, RawWeekdayAliyahRow, MappedWeekdayAliyah, RawWeekdayReadingRow, WeekdayReadingRecord, RawHosafahRow, MappedHosafah } from './types/index.js';
 
 import { localDateStr, yearOf } from './utils/dates.js';
 import { NO_OVERLAP } from './constants.js';
@@ -123,12 +123,28 @@ export function mapWeekdayAliyahRow(r: RawWeekdayAliyahRow): MappedWeekdayAliyah
     coversAliyahId: r.covers_aliyah_id,
     dateRead,
     allDates,
-    readingId: r.reading_id,
     isReadPast, isReadFuture,
     hasFuture: isReadPast && allDates.some(d => d > today),
     ...NO_OVERLAP,
-    location: r.location,
+  };
+}
+
+export function mapWeekdayReadingRow(r: RawWeekdayReadingRow): WeekdayReadingRecord {
+  return {
+    id: r.id,
+    weekdayAliyahId: r.weekday_aliyah_id,
+    aliyahNum: r.aliyah_num,
+    parsha: r.parsha,
+    parshaEn: r.parsha_en,
+    sefer: r.sefer,
+    pseukim: r.pseukim,
+    chapterStart: r.chapter_start,
+    verseStart: r.verse_start,
+    chapterEnd: r.chapter_end,
+    verseEnd: r.verse_end,
+    dateRead: r.date_read,
     note: r.note,
+    location: r.location,
   };
 }
 

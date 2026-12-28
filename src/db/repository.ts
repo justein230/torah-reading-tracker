@@ -2,9 +2,9 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import * as schema from './schema.js';
 import { sefarim, parshiot, parshaPairs, aliyot, readings, occasionAliyot, specialReadings, weekdayAliyot, weekdayReadings, hosafotReadings, torahChapters, occasions } from './schema.js';
-import { ALIYOT_SQL, READINGS_SQL, LOCATION_STATS_SQL, OCCASIONS_SQL, OCCASION_ALIYOT_SQL, SPECIAL_READINGS_SQL, WEEKDAY_ALIYOT_SQL, HOSAFOT_READINGS_SQL } from './queries.js';
+import { ALIYOT_SQL, READINGS_SQL, LOCATION_STATS_SQL, OCCASIONS_SQL, OCCASION_ALIYOT_SQL, SPECIAL_READINGS_SQL, WEEKDAY_ALIYOT_SQL, WEEKDAY_READINGS_SQL, HOSAFOT_READINGS_SQL } from './queries.js';
 import { localDateStr, isIsoDate } from '../utils/dates.js';
-import type { MetaResult, RawRow, ReadingRecord, LocationStat, PostReadingBody, PutReadingBody, OccasionRecord, RawOccasionAliyahRow, RawSpecialReadingRow, PostSpecialReadingBody, RawWeekdayAliyahRow, PostWeekdayReadingBody, RawHosafahRow, PostHosafahBody, PutSessionBody, SessionIds } from '../types/index.js';
+import type { MetaResult, RawRow, ReadingRecord, LocationStat, PostReadingBody, PutReadingBody, OccasionRecord, RawOccasionAliyahRow, RawSpecialReadingRow, PostSpecialReadingBody, RawWeekdayAliyahRow, RawWeekdayReadingRow, PostWeekdayReadingBody,RawHosafahRow, PostHosafahBody, PutSessionBody, SessionIds } from '../types/index.js';
 
 // The one implementation of every read and write, shared by the Express server (better-sqlite3,
 // synchronous) and the Capacitor app (sqlite-proxy, asynchronous). Drizzle's query builders can be
@@ -287,6 +287,7 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
     fetchOccasionAliyot:   () => rows<RawOccasionAliyahRow>(OCCASION_ALIYOT_SQL),
     fetchSpecialReadings:  () => rows<RawSpecialReadingRow>(SPECIAL_READINGS_SQL),
     fetchWeekdayAliyot:    () => rows<RawWeekdayAliyahRow>(WEEKDAY_ALIYOT_SQL),
+    fetchWeekdayReadings:  () => rows<RawWeekdayReadingRow>(WEEKDAY_READINGS_SQL),
     fetchHosafotReadings:  () => rows<RawHosafahRow>(HOSAFOT_READINGS_SQL),
 
     fetchLocationStats(): Promise<LocationStat[]> {
@@ -353,7 +354,7 @@ export function createRepository(db: RepoDb, queryRows: QueryRows, transact: Tra
         dateRead:        date_read,
         note:            cleanOrNull(note),
         location:        cleanOrNull(location),
-      }).returning({ id: weekdayReadings.id }).all(), 'This weekday reading was already recorded.');
+      }).returning({ id: weekdayReadings.id }).all(), 'This weekday reading was already recorded on that date.');
       return { id };
     },
 

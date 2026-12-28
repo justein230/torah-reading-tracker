@@ -31,9 +31,9 @@ const weekday = (over: Partial<MappedWeekdayAliyah> = {}): MappedWeekdayAliyah =
   id: 1, parshaId: 1, aliyahNum: 1, parsha: 'נח', parshaEn: 'Noach',
   sefer: 'בראשית', seferEn: 'Genesis', seferColor: '#4a7c59', pseukim: 8,
   chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 8,
-  coversAliyahId: null, dateRead: '2024-01-04', allDates: ['2024-01-04'], readingId: 1,
+  coversAliyahId: null, dateRead: '2024-01-04', allDates: ['2024-01-04'],
   isReadPast: true, isReadFuture: false, hasFuture: false, partialOrig: '', futurePartialOrig: '', isCoveredPast: false,
-  location: '', note: '', ...over,
+  ...over,
 });
 
 const value = (tip: TipData, k: string) => tip._tipRows.find(r => r.k === k)?.v;

@@ -253,7 +253,7 @@ const repo = createRepository(db, async (query, params = []) => {
   return (await conn.query(query, params)).values ?? [];
 }, transact);
 
-export const { fetchMeta, fetchAliyot, fetchReadings, fetchLocationStats, fetchOccasions, fetchOccasionAliyot, fetchSpecialReadings, fetchWeekdayAliyot, fetchHosafotReadings } = repo;
+export const { fetchMeta, fetchAliyot, fetchReadings, fetchLocationStats, fetchOccasions, fetchOccasionAliyot, fetchSpecialReadings, fetchWeekdayAliyot, fetchWeekdayReadings, fetchHosafotReadings } = repo;
 
 // The upcoming-parsha dates come from the baked cache (src/data/sedraCache.ts, generated
 // from the Hebcal.com REST API — CC BY 4.0). Native builds are cache-only and offline by

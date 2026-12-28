@@ -68,7 +68,7 @@ describe('read-only endpoints', () => {
     for (const key of keys) expect(res.body[0]).toHaveProperty(key);
   });
 
-  it.each(['/api/readings', '/api/readings/special', '/api/readings/hosafot', '/api/stats/location'])(
+  it.each(['/api/readings', '/api/readings/special', '/api/readings/weekday', '/api/readings/hosafot', '/api/stats/location'])(
     '%s returns an empty array when nothing has been read', async url => {
       const res = await agent.get(url);
       expect(res.status).toBe(200);
@@ -147,6 +147,8 @@ describe('weekday readings', () => {
     expect(put.status).toBe(200);
     const row = (await agent.get('/api/weekday-aliyot')).body.find((r: { id: number }) => r.id === weekday_aliyah_id);
     expect(row.all_dates).toContain('2024-02-01');
+    const records = (await agent.get('/api/readings/weekday')).body;
+    expect(records).toEqual([expect.objectContaining({ id: post.body.id, date_read: '2024-02-01', location: 'Shul' })]);
 
     expect((await agent.delete(`/api/readings/weekday/${post.body.id}`)).status).toBe(204);
   });

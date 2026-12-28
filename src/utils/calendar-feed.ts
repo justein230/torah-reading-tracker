@@ -1,7 +1,7 @@
 import type { Repository } from '../db/repository.js';
 
 /** The reads the feed is built from. */
-export type CalendarSource = Pick<Repository, 'fetchReadings' | 'fetchSpecialReadings' | 'fetchWeekdayAliyot' | 'fetchHosafotReadings'>;
+export type CalendarSource = Pick<Repository, 'fetchReadings' | 'fetchSpecialReadings' | 'fetchWeekdayReadings' | 'fetchHosafotReadings'>;
 
 async function collectEntries(repo: CalendarSource): Promise<{ date_read: string; label: string; location: string }[]> {
   const entries: { date_read: string; label: string; location: string }[] = [];
@@ -15,10 +15,8 @@ async function collectEntries(repo: CalendarSource): Promise<{ date_read: string
     entries.push({ date_read: r.date_read, label: `${r.parsha_en} – ${r.occasion_en} (${r.aliyah_key})`, location: r.location });
   }
 
-  for (const r of await repo.fetchWeekdayAliyot()) {
-    if (!r.all_dates) continue;
-    for (const d of r.all_dates.split(','))
-      entries.push({ date_read: d.trim(), label: `${r.parsha_en} – Weekday Aliyah ${r.aliyah_num}`, location: r.location });
+  for (const r of await repo.fetchWeekdayReadings()) {
+    entries.push({ date_read: r.date_read, label: `${r.parsha_en} – Weekday Aliyah ${r.aliyah_num}`, location: r.location });
   }
 
   for (const r of await repo.fetchHosafotReadings()) {

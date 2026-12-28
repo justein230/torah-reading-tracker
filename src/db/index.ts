@@ -29,6 +29,7 @@ export const {
   postSpecialReading,
   deleteSpecialReading,
   fetchWeekdayAliyot,
+  fetchWeekdayReadings,
   postWeekdayReading,
   putWeekdayReading,
   deleteWeekdayReading,

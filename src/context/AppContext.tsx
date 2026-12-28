@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fetchMeta, fetchAliyot, fetchHebcal, mapRow, enrichRows, mapOccasionAliyahRow, mapSpecialReadingRow,
          mapWeekdayAliyahRow, mapHosafahRow, fetchOccasions, fetchOccasionAliyot, fetchSpecialReadings,
-         fetchWeekdayAliyot, fetchHosafotReadings, fetchAuthStatus } from '../api.js';
+         mapWeekdayReadingRow, fetchWeekdayAliyot, fetchWeekdayReadings, fetchHosafotReadings, fetchAuthStatus } from '../api.js';
 import { computeStats, enrichPartialOrig, enrichOccasionPartialOrig, enrichWeekdayPartialOrig, enrichHosafotPartialOrig } from '../compute.js';
 import { TABS } from '../constants.js';
 import { useToday } from '../hooks/useToday.js';
@@ -9,7 +9,7 @@ import { logEvent } from '../utils/logger-client/index.js';
 import { errText } from '../utils/errText.js';
 import { NO_HOLIDAY_DATES } from '../utils/occasionDates.js';
 import { buildMetaLookups, EMPTY_LOOKUPS, type MetaLookups } from '../utils/metaLookups.js';
-import type { AppContextValue, HebcalData, MappedRow, MappedOccasionAliyah, MappedHosafah, OccasionRecord, SpecialReadingRecord,
+import type { AppContextValue, HebcalData, MappedRow, MappedOccasionAliyah, MappedHosafah, OccasionRecord, SpecialReadingRecord, WeekdayReadingRecord,
               Filters, ForecastConfig, AppSettings } from '../types/index.js';
 
 const SETTINGS_KEY = 'torah-tracker:settings';
@@ -50,6 +50,7 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
   const [occasionAliyot,  setOccasionAliyot]  = useState<MappedOccasionAliyah[]>([]);
   const [specialReadings, setSpecialReadings] = useState<SpecialReadingRecord[]>([]);
   const [weekdayAliyot,   setWeekdayAliyot]   = useState<ReturnType<typeof mapWeekdayAliyahRow>[]>([]);
+  const [weekdayReadings, setWeekdayReadings] = useState<WeekdayReadingRecord[]>([]);
   const [hosafotReadings, setHosafotReadings] = useState<MappedHosafah[]>([]);
 
   const [filters, setFilters] = useState<Filters>({
@@ -103,7 +104,7 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
 
   useEffect(() => {
     async function load() {
-      const [meta, raw, hebcal, occ, oa, sr, wa, hr] = await Promise.all([
+      const [meta, raw, hebcal, occ, oa, sr, wa, wr, hr] = await Promise.all([
         fetchMeta(),
         fetchAliyot(),
         fetchHebcal().catch(() => HEBCAL_PENDING),
@@ -112,6 +113,7 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
         fetchOccasionAliyot(),
         fetchSpecialReadings(),
         fetchWeekdayAliyot(),
+        fetchWeekdayReadings(),
         fetchHosafotReadings(),
       ]);
 
@@ -123,6 +125,7 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
       setOccasionAliyot(oa.map(mapOccasionAliyahRow));
       setSpecialReadings(sr.map(mapSpecialReadingRow));
       setWeekdayAliyot(wa.map(mapWeekdayAliyahRow));
+      setWeekdayReadings(wr.map(mapWeekdayReadingRow));
       setHosafotReadings(hr.map(mapHosafahRow));
       setReady(true);
     }
@@ -165,8 +168,9 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
   }, []);
 
   const refreshWeekday = useCallback(async () => {
-    const wa = await fetchWeekdayAliyot();
+    const [wa, wr] = await Promise.all([fetchWeekdayAliyot(), fetchWeekdayReadings()]);
     setWeekdayAliyot(wa.map(mapWeekdayAliyahRow));
+    setWeekdayReadings(wr.map(mapWeekdayReadingRow));
   }, []);
 
   const refreshHosafot = useCallback(async () => {
@@ -206,14 +210,14 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
     stats, refresh, refreshAll, ready, loadError,
     canWrite, insecureConfig, refreshAuthStatus,
     occasions, occasionAliyot: enrichedOccasionAliyot, specialReadings, refreshSpecial,
-    weekdayAliyot: enrichedWeekdayAliyot, refreshWeekday,
+    weekdayAliyot: enrichedWeekdayAliyot, weekdayReadings, refreshWeekday,
     hosafotReadings: enrichedHosafotReadings, refreshHosafot,
   }), [SEFER_ORDER, SEFER_MAP, TLIT, pairs, parshaById, allRows, parshaIndex, allYears, schedule,
        datesByParsha, cacheYears, holidayDates, settings,
        filters, sortMode, activeTab, whatIfOpen, forecastConfig, stats, refresh, refreshAll, ready, loadError,
        canWrite, insecureConfig, refreshAuthStatus,
        occasions, enrichedOccasionAliyot, specialReadings, refreshSpecial,
-       enrichedWeekdayAliyot, refreshWeekday,
+       enrichedWeekdayAliyot, weekdayReadings, refreshWeekday,
        enrichedHosafotReadings, refreshHosafot]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

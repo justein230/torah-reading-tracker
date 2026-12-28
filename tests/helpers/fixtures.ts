@@ -1,4 +1,4 @@
-import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah, SpecialReadingRecord, CalEntry, ReadingRecord } from '../../src/types/index.js';
+import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah, SpecialReadingRecord, WeekdayReadingRecord, CalEntry, ReadingRecord } from '../../src/types/index.js';
 
 /** One standard-reading row as GET /api/readings returns it. */
 export function makeReading(overrides: Partial<ReadingRecord> = {}): ReadingRecord {
@@ -46,8 +46,18 @@ export function makeWA(overrides: Partial<MappedWeekdayAliyah> = {}): MappedWeek
     parsha: 'Bereishit', parshaEn: 'Bereishit',
     sefer: 'Genesis', seferEn: 'Genesis', seferColor: '#000',
     pseukim: 5, chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 5,
-    coversAliyahId: 1, dateRead: '2024-01-15', allDates: ['2024-01-15'], readingId: 1,
-    isReadPast: true, isReadFuture: false, hasFuture: false, partialOrig: '', futurePartialOrig: '', isCoveredPast: false, location: '', note: '',
+    coversAliyahId: 1, dateRead: '2024-01-15', allDates: ['2024-01-15'],
+    isReadPast: true, isReadFuture: false, hasFuture: false, partialOrig: '', futurePartialOrig: '', isCoveredPast: false,
+    ...overrides,
+  };
+}
+
+export function makeWR(overrides: Partial<WeekdayReadingRecord> = {}): WeekdayReadingRecord {
+  return {
+    id: 1, weekdayAliyahId: 1, aliyahNum: 1,
+    parsha: 'Bereishit', parshaEn: 'Bereishit', sefer: 'Genesis',
+    pseukim: 5, chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 5,
+    dateRead: '2024-01-15', note: '', location: '',
     ...overrides,
   };
 }

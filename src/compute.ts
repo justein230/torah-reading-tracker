@@ -186,10 +186,7 @@ function computeReadingRate(readings: DatedReading[], forecastConfig: ForecastCo
   const firstDate      = windowReadings.map(r => r.date).sort((a, b) => a.localeCompare(b))[0] as string;
   const daysSinceFirst = daysBetween(firstDate, todayStr);
   if (daysSinceFirst <= 0) return null;
-  // one Set across all kinds, so a pasuk read as a standard aliyah and again in a holiday reading counts once
-  const windowKeys = new Set<string>();
-  for (const r of windowReadings) for (const k of verseKeysForRange(r, seferMap)) windowKeys.add(k);
-  const rate = (windowKeys.size / daysSinceFirst) * 365.25;
+  const rate = (countUniquePseukim(windowReadings, seferMap) / daysSinceFirst) * 365.25;
   return rate > 0 ? rate : null;
 }
 
@@ -343,6 +340,14 @@ export function verseKeysForRange(range: ReadableRange, seferMap: Record<string,
   }
 
   return keys;
+}
+
+/**
+ * Pseukim covered by any of the ranges, each counted once: across kinds too, so a pasuk read as a
+ * standard aliyah and again in a holiday or weekday reading is one pasuk.
+ */
+export function countUniquePseukim(ranges: ReadableRange[], seferMap: Record<string, SeferMeta>): number {
+  return new Set(ranges.flatMap(r => verseKeysForRange(r, seferMap))).size;
 }
 
 export function isSeferAllowed(sefer: string, filters: Filters): boolean {

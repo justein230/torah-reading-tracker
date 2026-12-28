@@ -40,9 +40,8 @@ function makeWA(overrides: Partial<MappedWeekdayAliyah> = {}): MappedWeekdayAliy
     id: 1, parshaId: 1, aliyahNum: 1, parsha: 'Bereishit', parshaEn: 'Bereishit',
     sefer: 'Genesis', seferEn: 'Genesis', seferColor: '#000', pseukim: 5,
     chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 5, coversAliyahId: null,
-    dateRead: '', allDates: [], readingId: 1,
+    dateRead: '', allDates: [],
     isReadPast: false, isReadFuture: false, hasFuture: false, partialOrig: '', futurePartialOrig: '', isCoveredPast: false,
-    location: '', note: '',
     ...overrides,
   };
 }

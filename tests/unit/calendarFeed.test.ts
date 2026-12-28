@@ -19,7 +19,7 @@ function makeDb({ readings = [], specials = [], weekdays = [], hosafot = [] }: S
   return {
     fetchReadings:        async () => readings,
     fetchSpecialReadings: async () => specials,
-    fetchWeekdayAliyot:   async () => weekdays,
+    fetchWeekdayReadings: async () => weekdays,
     fetchHosafotReadings: async () => hosafot,
   } as any;
 }
@@ -35,7 +35,7 @@ function specialRow(overrides: object = {}) {
 }
 
 function weekdayRow(overrides: object = {}) {
-  return { parsha_en: 'Bereishit', aliyah_num: 1, all_dates: '2024-03-04', location: '', ...overrides };
+  return { date_read: '2024-03-04', parsha_en: 'Bereishit', aliyah_num: 1, location: '', ...overrides };
 }
 
 function hosafahRow(overrides: object = {}) {
@@ -105,22 +105,20 @@ describe('buildCalendarFeed — single special reading', () => {
 });
 
 describe('buildCalendarFeed — weekday reading', () => {
-  it('produces a VEVENT on the correct date from all_dates', async () => {
+  it('produces a VEVENT on the date read', async () => {
     const feed = await buildCalendarFeed(makeDb({ weekdays: [weekdayRow()] }));
     expect(feed).toContain('BEGIN:VEVENT');
     expect(feed).toContain('torah-2024-03-04@torah-tracker');
     expect(feed).toContain('Weekday Aliyah 1');
   });
 
-  it('skips weekday rows with empty all_dates', async () => {
-    const feed = await buildCalendarFeed(makeDb({ weekdays: [weekdayRow({ all_dates: '' })] }));
-    expect(feed).not.toContain('BEGIN:VEVENT');
-  });
-
-  it('creates multiple events when all_dates has several dates', async () => {
-    const feed = await buildCalendarFeed(makeDb({ weekdays: [weekdayRow({ all_dates: '2024-03-04,2024-03-11' })] }));
-    const count = (feed.match(/BEGIN:VEVENT/g) ?? []).length;
-    expect(count).toBe(2);
+  it('gives each date of the same aliyah its own event and location', async () => {
+    const feed = await buildCalendarFeed(makeDb({ weekdays: [
+      weekdayRow({ date_read: '2024-03-04', location: 'Shul' }),
+      weekdayRow({ date_read: '2024-03-11', location: 'Home' }),
+    ] }));
+    expect(feed.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+    expect(feed.match(/LOCATION:\w+/g)).toEqual(['LOCATION:Shul', 'LOCATION:Home']);
   });
 });
 

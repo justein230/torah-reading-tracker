@@ -4,7 +4,7 @@ import {
   type AliyahOption,
 } from './aliyahOptions.js';
 import type {
-  ReadingRecord, SpecialReadingRecord, MappedWeekdayAliyah, MappedHosafah, MappedRow, MappedOccasionAliyah,
+  ReadingRecord, SpecialReadingRecord, WeekdayReadingRecord, MappedWeekdayAliyah, MappedHosafah, MappedRow, MappedOccasionAliyah,
   ParshaPair, PutSessionBody, SessionIds,
 } from '../types/index.js';
 
@@ -16,7 +16,7 @@ import type {
 export interface SessionSources {
   readings: ReadingRecord[];
   special:  SpecialReadingRecord[];
-  weekday:  MappedWeekdayAliyah[];
+  weekday:  WeekdayReadingRecord[];
   hosafot:  MappedHosafah[];
 }
 
@@ -43,7 +43,7 @@ export function sessionIds(s: SessionRecords): SessionIds {
   return {
     readings: s.readings.map(r => r.id),
     special:  s.special.map(sr => sr.id),
-    weekday:  s.weekday.map(wa => wa.readingId),
+    weekday:  s.weekday.map(wr => wr.id),
     hosafot:  s.hosafot.map(hr => hr.id),
   };
 }
@@ -120,25 +120,18 @@ function holidaySections(records: SpecialReadingRecord[], lk: SectionLookups): S
   }));
 }
 
-// Each weekday aliyah can be recorded only once, so one already read on another date can't be added.
-function weekdaySections(records: MappedWeekdayAliyah[], lk: SectionLookups): SessionSection[] {
-  const inSession = new Set(records.map(wa => wa.id));
+function weekdaySections(records: WeekdayReadingRecord[], lk: SectionLookups): SessionSection[] {
   const byParsha = new Map<string, Record<string, number[]>>();
-  for (const wa of records) {
-    if (!byParsha.has(wa.parsha)) byParsha.set(wa.parsha, {});
-    pushTo(byParsha.get(wa.parsha)!, String(wa.id), wa.readingId);
+  for (const wr of records) {
+    if (!byParsha.has(wr.parsha)) byParsha.set(wr.parsha, {});
+    pushTo(byParsha.get(wr.parsha)!, String(wr.weekdayAliyahId), wr.id);
   }
   return [...byParsha].map(([parsha, current]) => ({
     kind: 'weekday', key: `weekday|${parsha}`, title: `${parsha}  —  ${lk.TLIT[parsha] ?? ''} (weekday)`, current,
-    options: lk.weekdayAliyot.filter(wa => wa.parsha === parsha).sort((a, b) => a.aliyahNum - b.aliyahNum).map(wa => {
-      const readElsewhere = Boolean(wa.dateRead) && !inSession.has(wa.id);
-      const readNote = readElsewhere ? '  ·  read ' + wa.dateRead : '';
-      return {
-        value:    String(wa.id),
-        label:    weekdayAliyahLabel(wa) + readNote,
-        disabled: readElsewhere,
-      };
-    }),
+    options: lk.weekdayAliyot
+      .filter(wa => wa.parsha === parsha)
+      .sort((a, b) => a.aliyahNum - b.aliyahNum)
+      .map(wa => ({ value: String(wa.id), label: weekdayAliyahLabel(wa) })),
   }));
 }
 

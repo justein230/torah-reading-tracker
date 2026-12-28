@@ -12,6 +12,7 @@ vi.mock('../../../src/api.js', async () => {
     fetchOccasionAliyot: vi.fn(),
     fetchSpecialReadings: vi.fn(),
     fetchWeekdayAliyot: vi.fn(),
+    fetchWeekdayReadings: vi.fn(),
   };
 });
 vi.mock('../../../src/db/web.js', async () => {
@@ -45,6 +46,7 @@ function mockFetches(overrides: Partial<{ aliyot: unknown[] }> = {}) {
   (api.fetchOccasionAliyot as Mock).mockResolvedValue([]);
   (api.fetchSpecialReadings as Mock).mockResolvedValue([]);
   (api.fetchWeekdayAliyot as Mock).mockResolvedValue([]);
+  (api.fetchWeekdayReadings as Mock).mockResolvedValue([]);
   (fetchHosafotReadings as Mock).mockResolvedValue([]);
 }
 

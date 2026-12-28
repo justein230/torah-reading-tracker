@@ -211,6 +211,7 @@ export interface DbApi {
   postSpecialReading: (body: PostSpecialReadingBody) => Promise<{ id: number }>;
   deleteSpecialReading: (id: number) => Promise<void>;
   fetchWeekdayAliyot: () => Promise<RawWeekdayAliyahRow[]>;
+  fetchWeekdayReadings: () => Promise<RawWeekdayReadingRow[]>;
   postWeekdayReading: (body: PostWeekdayReadingBody) => Promise<{ id: number }>;
   putWeekdayReading: (id: number, body: { date_read: string; note?: string; location?: string }) => Promise<void>;
   deleteWeekdayReading: (id: number) => Promise<void>;
@@ -350,9 +351,6 @@ export interface RawWeekdayAliyahRow {
   verse_end: number;
   covers_aliyah_id: number | null;
   all_dates: string;
-  reading_id: number;
-  location: string;
-  note: string;
 }
 
 export interface MappedWeekdayAliyah {
@@ -372,15 +370,47 @@ export interface MappedWeekdayAliyah {
   coversAliyahId: number | null;
   dateRead: string;
   allDates: string[];
-  readingId: number;
   isReadPast: boolean;
   isReadFuture: boolean;
   hasFuture: boolean;
   partialOrig: string;
   futurePartialOrig: string;
   isCoveredPast: boolean;
-  location: string;
+}
+
+export interface RawWeekdayReadingRow {
+  id: number;
+  weekday_aliyah_id: number;
+  aliyah_num: number;
+  parsha: string;
+  parsha_en: string;
+  sefer: string;
+  pseukim: number;
+  chapter_start: number;
+  verse_start: number;
+  chapter_end: number;
+  verse_end: number;
+  date_read: string;
   note: string;
+  location: string;
+}
+
+/** One recorded weekday reading: one aliyah on one date. */
+export interface WeekdayReadingRecord {
+  id: number;
+  weekdayAliyahId: number;
+  aliyahNum: number;
+  parsha: string;
+  parshaEn: string;
+  sefer: string;
+  pseukim: number;
+  chapterStart: number;
+  verseStart: number;
+  chapterEnd: number;
+  verseEnd: number;
+  dateRead: string;
+  note: string;
+  location: string;
 }
 
 export interface PostWeekdayReadingBody {

@@ -1,8 +1,8 @@
-import { isSeferAllowed } from '../compute.js';
+import { isSeferAllowed, countUniquePseukim } from '../compute.js';
 import { isSaturday, isMinchaOccasion } from './occasionDates.js';
 import type {
-  MappedRow, MappedHosafah, MappedWeekdayAliyah, MappedOccasionAliyah,
-  SpecialReadingRecord, Filters, Stats, LogEntry,
+  MappedRow, MappedHosafah, WeekdayReadingRecord, MappedOccasionAliyah,
+  SpecialReadingRecord, Filters, Stats, LogEntry, SeferMeta,
 } from '../types/index.js';
 
 /** Which underlying table a display row came from — used to route edit/delete to the right handler. */
@@ -39,6 +39,21 @@ const yearAllowed = (year: number, filters: Filters): boolean =>
 
 const pctOf = (pseukim: number, stats: Stats | null): number =>
   stats ? (pseukim / stats.totalPseukim) * 100 : 0;
+
+/**
+ * A year heading's pseukim and share of the Torah. A pasuk listed in several of the entries (a
+ * re-read, a weekday or holiday reading over the same verses, a maftir) counts once.
+ */
+export function uniqueTotals(entries: DisplayEntry[], stats: Stats | null, seferMap: Record<string, SeferMeta>): { pseukim: number; pct: number } {
+  const ranges = entries.map(e => ({
+    sefer:        e.sefer,
+    pseukim:      e.pseukim,
+    chapterStart: e.chapterStart ?? -1, verseStart: e.verseStart ?? -1,
+    chapterEnd:   e.chapterEnd ?? -1,   verseEnd:   e.verseEnd ?? -1,
+  }));
+  const pseukim = countUniquePseukim(ranges, seferMap);
+  return { pseukim, pct: pctOf(pseukim, stats) };
+}
 
 /** One log entry for a standard aliyah on one date, marked as double if it was read that way that day. */
 function standardEntry(r: MappedRow, date: string, year: number, reread: boolean): DisplayEntry {
@@ -115,13 +130,12 @@ export function collectSpecialEntries(
 
 /** Weekday readings. */
 export function collectWeekdayEntries(
-  weekdayAliyot: MappedWeekdayAliyah[],
+  weekdayReadings: WeekdayReadingRecord[],
   stats: Stats | null,
   filters: Filters,
 ): DisplayEntry[] {
   const entries: DisplayEntry[] = [];
-  for (const wa of weekdayAliyot) {
-    if (wa.dateRead === '') continue;
+  for (const wa of weekdayReadings) {
     if (!isSeferAllowed(wa.sefer, filters)) continue;
     const year = yearOf(wa.dateRead);
     if (!yearAllowed(year, filters)) continue;
@@ -139,7 +153,7 @@ export function collectWeekdayEntries(
       displayYear: year,
       kind:        'weekday',
       service:     weekdayService(wa.dateRead),
-      recordId:    wa.readingId,
+      recordId:    wa.id,
       chapterStart: wa.chapterStart, verseStart: wa.verseStart,
       chapterEnd:   wa.chapterEnd,   verseEnd:   wa.verseEnd,
     });
@@ -175,6 +189,8 @@ export function collectHosafotEntries(
       kind:        'hosafah',
       service:     occasionService(hr.occasionEn),
       recordId:    hr.id,
+      chapterStart: hr.chapterStart, verseStart: hr.verseStart,
+      chapterEnd:   hr.chapterEnd,   verseEnd:   hr.verseEnd,
     });
   }
   return entries;

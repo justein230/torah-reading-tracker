@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah, SeferMeta, ParshaPair, OccasionRecord, SpecialReadingRecord } from './db.js';
+import type { MappedRow, MappedOccasionAliyah, MappedWeekdayAliyah, MappedHosafah, SeferMeta, ParshaPair, OccasionRecord, SpecialReadingRecord, WeekdayReadingRecord } from './db.js';
 import type { Filters, ForecastConfig, Stats } from './stats.js';
 import type { HolidayDates } from '../utils/occasionDates.js';
 
@@ -91,6 +91,7 @@ export interface AppContextValue {
   specialReadings: SpecialReadingRecord[];
   refreshSpecial: () => Promise<void>;
   weekdayAliyot: MappedWeekdayAliyah[];
+  weekdayReadings: WeekdayReadingRecord[];
   refreshWeekday: () => Promise<void>;
   hosafotReadings: MappedHosafah[];
   refreshHosafot: () => Promise<void>;

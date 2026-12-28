@@ -4,7 +4,7 @@ import { vi, type Mock } from 'vitest';
 import ReadingLog from '../../../src/components/ReadingLog.js';
 import { renderWithProviders } from '../../helpers/renderWithProviders.js';
 import { makeCtx, MOCK_SEFER, MOCK_PARSHA } from '../../helpers/appContextMock.js';
-import { makeRow, makeHosafah, makeOA, makeWA, makeSpecial } from '../../helpers/fixtures.js';
+import { makeRow, makeHosafah, makeOA, makeWR, makeSpecial } from '../../helpers/fixtures.js';
 import type { ReadingRecord } from '../../../src/types/index.js';
 import { computeStats } from '../../../src/compute.js';
 
@@ -85,19 +85,30 @@ describe('ReadingLog — empty state', () => {
 
 describe('ReadingLog — past readings grouped by year', () => {
   it('renders a year group with aliyot/pseukim/pct summary', () => {
-    const row = makeRow({ ...ROW_DEFAULTS, isRead: true, orig: '2020-03-01', yearRead: 2020, pseukim: 30, pct: 5 });
-    (useApp as Mock).mockReturnValue(makeCtx({ allRows: [row], hosafotReadings: [] }));
+    const row = makeRow({ ...ROW_DEFAULTS, isRead: true, orig: '2020-03-01', yearRead: 2020, pseukim: 30, verseEnd: 30 });
+    (useApp as Mock).mockReturnValue(makeCtx({ allRows: [row], hosafotReadings: [], stats: { totalPseukim: 600 } as never }));
     renderWithProviders(<ReadingLog />);
     expect(screen.getByText('2020')).toBeInTheDocument();
     expect(screen.getByText('1 aliyah · 30 pseukim · 5.00%')).toBeInTheDocument();
   });
 
-  it('excludes maftir (aliyah 8) pseukim/pct from the year totals', () => {
-    const standard = makeRow({ ...ROW_DEFAULTS, isRead: true, orig: '2020-03-01', yearRead: 2020, aliyah: 1, pseukim: 10, pct: 2 });
-    const maftir   = makeRow({ ...ROW_DEFAULTS, isRead: true, orig: '2020-03-02', yearRead: 2020, aliyah: 8, pseukim: 999, pct: 999 });
-    (useApp as Mock).mockReturnValue(makeCtx({ allRows: [standard, maftir], hosafotReadings: [] }));
+  it('counts a maftir’s verses once in the year totals', () => {
+    const seventh = makeRow({ ...ROW_DEFAULTS, isRead: true, orig: '2020-03-01', yearRead: 2020, aliyah: 7 });
+    const maftir  = makeRow({ ...ROW_DEFAULTS, isRead: true, orig: '2020-03-02', yearRead: 2020, aliyah: 8, pseukim: 3, verseStart: 8 });
+    (useApp as Mock).mockReturnValue(makeCtx({ allRows: [seventh, maftir], hosafotReadings: [], stats: { totalPseukim: 500 } as never }));
     renderWithProviders(<ReadingLog />);
     expect(screen.getByText('2 aliyot · 10 pseukim · 2.00%')).toBeInTheDocument();
+  });
+
+  it('counts a maftir’s verses once on the day card too, and counts a maftir read on its own day', () => {
+    const read = { ...ROW_DEFAULTS, isRead: true, yearRead: 2020 };
+    const seventh = makeRow({ ...read, orig: '2020-03-07', aliyah: 7 });
+    const maftir  = makeRow({ ...read, orig: '2020-03-07', aliyah: 8, pseukim: 3, verseStart: 8 });
+    (useApp as Mock).mockReturnValue(makeCtx({ allRows: [seventh, maftir], stats: { totalPseukim: 500 } as never }));
+    renderWithProviders(<ReadingLog />);
+    expect(screen.getByText('2 aliyot')).toBeInTheDocument();
+    expect(screen.getByText('10 pseukim')).toBeInTheDocument();
+    expect(screen.getByText('2.00%', { selector: '.ri-pct' })).toBeInTheDocument();
   });
 
   it('respects the year filter', () => {
@@ -117,7 +128,7 @@ describe('ReadingLog — past readings grouped by year', () => {
 describe('ReadingLog — same-day grouping into a DayCard', () => {
   it('groups multiple aliyot read on the same day under one summary row', () => {
     const r1 = makeRow({ ...ROW_DEFAULTS, isRead: true, orig: '2020-03-01', yearRead: 2020, aliyah: 1, pseukim: 10 });
-    const r2 = makeRow({ ...ROW_DEFAULTS, isRead: true, orig: '2020-03-01', yearRead: 2020, aliyah: 2, pseukim: 20 });
+    const r2 = makeRow({ ...ROW_DEFAULTS, isRead: true, orig: '2020-03-01', yearRead: 2020, aliyah: 2, pseukim: 20, verseStart: 11, verseEnd: 30 });
     (useApp as Mock).mockReturnValue(makeCtx({ allRows: [r1, r2], hosafotReadings: [] }));
     renderWithProviders(<ReadingLog />);
     expect(screen.getByText('2 aliyot')).toBeInTheDocument();
@@ -198,7 +209,7 @@ describe('ReadingLog — holiday & weekday readings', () => {
   it('renders a holiday reading and suppresses the standard row it derived', () => {
     // Bo aliyah 5 shows as "read" only because Pesach sub-aliyot covered it: directOrig is empty.
     const derived = makeRow({ ...ROW_DEFAULTS, aliyah: 5, isRead: true, orig: '2024-04-23', directOrig: '', yearRead: 2024, pseukim: 8 });
-    const oa = makeOA({ id: 7, sefer: MOCK_SEFER, parsha: MOCK_PARSHA });
+    const oa = makeOA({ id: 7, sefer: MOCK_SEFER, parsha: MOCK_PARSHA, pseukim: 8, verseEnd: 8 });
     const sr = makeSpecial({ occasionAliyahId: 7, occasionEn: 'Pesach', dateRead: '2024-04-23', pseukim: 8 });
     (useApp as Mock).mockReturnValue(makeCtx({
       allRows: [derived], specialReadings: [sr], occasionAliyot: [oa],
@@ -210,9 +221,9 @@ describe('ReadingLog — holiday & weekday readings', () => {
   });
 
   it('renders a weekday reading in the log', () => {
-    const wa = makeWA({ sefer: MOCK_SEFER, parsha: MOCK_PARSHA, dateRead: '2024-01-15', pseukim: 5, aliyahNum: 3 });
+    const wr = makeWR({ sefer: MOCK_SEFER, parsha: MOCK_PARSHA, dateRead: '2024-01-15', pseukim: 5, aliyahNum: 3 });
     (useApp as Mock).mockReturnValue(makeCtx({
-      allRows: [], weekdayAliyot: [wa], stats: { totalPseukim: 100 } as never,
+      allRows: [], weekdayReadings: [wr], stats: { totalPseukim: 100 } as never,
     }));
     renderWithProviders(<ReadingLog />);
     expect(screen.getByText('2024')).toBeInTheDocument();
@@ -221,19 +232,20 @@ describe('ReadingLog — holiday & weekday readings', () => {
 });
 
 describe('ReadingLog — double parsha grouping', () => {
-  const dpRow = (aliyah: number, pseukim: number, pct: number) => makeRow({
-    sefer: MOCK_SEFER, parsha: MOCK_PARSHA,
+  const dpRow = (aliyah: number, verseStart: number, verseEnd: number) => makeRow({
+    sefer: MOCK_SEFER, parsha: MOCK_PARSHA, verseStart, verseEnd,
     pairName: 'תזריע-מצורע', pairNameEn: 'Tazria-Metzora', combinedAliyah: 1, doubleDates: ['2024-04-13'],
-    aliyah, pseukim, pct, isRead: true, orig: '2024-04-13', directOrig: '2024-04-13', yearRead: 2024,
+    aliyah, pseukim: verseEnd - verseStart + 1, isRead: true, orig: '2024-04-13', directOrig: '2024-04-13', yearRead: 2024,
   });
 
   it('collapses the components into one combined-aliyah row counted once in the year totals', () => {
     (useApp as Mock).mockReturnValue(makeCtx({
-      allRows: [dpRow(1, 13, 1), dpRow(2, 12, 1), dpRow(3, 6, 1)], hosafotReadings: [],
+      allRows: [dpRow(1, 1, 13), dpRow(2, 14, 25), dpRow(3, 26, 31)], hosafotReadings: [],
+      stats: { totalPseukim: 1000 } as never,
     }));
     const { container } = renderWithProviders(<ReadingLog />);
-    // One combined aliyah, pseukim summed (13+12+6), pct summed (3) — not three separate rows.
-    expect(screen.getByText('1 aliyah · 31 pseukim · 3.00%')).toBeInTheDocument();
+    // One combined aliyah, its components' pseukim all counted (13+12+6) — not three separate rows.
+    expect(screen.getByText('1 aliyah · 31 pseukim · 3.10%')).toBeInTheDocument();
     // The pair label and the underlying component aliyot both appear (components live in the expansion).
     expect(container.textContent).toContain('תזריע-מצורע');
     expect(container.textContent).toContain('Tazria-Metzora');
@@ -388,19 +400,19 @@ describe('ReadingLog — row actions for non-standard reading kinds', () => {
   });
 
   it('wires a weekday row to the weekday edit/delete handlers with a readable label', () => {
-    const wa = makeWA({
+    const wr = makeWR({
       sefer: MOCK_SEFER, parsha: MOCK_PARSHA, parshaEn: 'Bereishit',
-      dateRead: '2024-01-15', pseukim: 5, aliyahNum: 3, readingId: 31,
+      dateRead: '2024-01-15', pseukim: 5, aliyahNum: 3, id: 31,
     });
     const crud = makeCrud({ canWrite: true });
     (useReadingCrud as Mock).mockReturnValue(crud);
     (useApp as Mock).mockReturnValue(makeCtx({
-      allRows: [], weekdayAliyot: [wa], hosafotReadings: [], stats: { totalPseukim: 100 } as never,
+      allRows: [], weekdayReadings: [wr], hosafotReadings: [], stats: { totalPseukim: 100 } as never,
     }));
     renderWithProviders(<ReadingLog />);
 
     fireEvent.click(screen.getByTitle('Edit'));
-    expect(crud.edit.startEditWeekday).toHaveBeenCalledWith(wa);
+    expect(crud.edit.startEditWeekday).toHaveBeenCalledWith(wr);
 
     fireEvent.click(screen.getByTitle('Delete'));
     expect(crud.confirmDeleteWeekday).toHaveBeenCalledWith(31, 'Bereishit · aliyah 3');

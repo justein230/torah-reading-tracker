@@ -1,4 +1,4 @@
-import type { HebcalData, MetaResult, RawRow, ReadingRecord, LocationStat, PostReadingBody, PutReadingBody, OccasionRecord, RawOccasionAliyahRow, RawSpecialReadingRow, PostSpecialReadingBody, RawWeekdayAliyahRow, PostWeekdayReadingBody, RawHosafahRow, PostHosafahBody, AuthStatus, PutSessionBody, SessionIds } from '../types/index.js';
+import type { HebcalData, MetaResult, RawRow, ReadingRecord, LocationStat, PostReadingBody, PutReadingBody, OccasionRecord, RawOccasionAliyahRow, RawSpecialReadingRow, PostSpecialReadingBody, RawWeekdayAliyahRow, RawWeekdayReadingRow, PostWeekdayReadingBody,RawHosafahRow, PostHosafahBody, AuthStatus, PutSessionBody, SessionIds } from '../types/index.js';
 import { logEvent } from '../utils/logger-client/index.js';
 import { NO_HOLIDAY_DATES } from '../utils/occasionDates.js';
 
@@ -118,6 +118,7 @@ export const deleteSpecialReading = (id: number): Promise<void> =>
 // ── weekday readings ──────────────────────────────────────────────────────────
 
 export const fetchWeekdayAliyot = (): Promise<RawWeekdayAliyahRow[]> => getJson('/api/weekday-aliyot');
+export const fetchWeekdayReadings = (): Promise<RawWeekdayReadingRow[]> => getJson('/api/readings/weekday');
 
 export const postWeekdayReading = (body: PostWeekdayReadingBody): Promise<{ id: number }> =>
   mutateJson('/api/readings/weekday', 'POST', body, 'Error adding weekday reading.');

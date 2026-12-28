@@ -3,7 +3,7 @@ import {
   collectSessionRecords, sessionIds, buildSessionSections, sessionDetails, initialPicks,
   diffSession, editKeepsAnAliyah, type SessionRecords, type SectionLookups, type SessionEdit,
 } from '../../../src/utils/readingSession.js';
-import { makeRow, makeOA, makeWA, makeSpecial, makeHosafah, makeReading } from '../../helpers/fixtures.js';
+import { makeRow, makeOA, makeWA, makeWR, makeSpecial, makeHosafah, makeReading } from '../../helpers/fixtures.js';
 import type { ParshaPair } from '../../../src/types/index.js';
 
 const SHABBAT = '2025-01-04';
@@ -31,12 +31,14 @@ const LOOKUPS: SectionLookups = {
     makeOA({ id: 13, occasionId: 3, aliyahKey: 'M', isShabbatVariant: true }),
   ],
   weekdayAliyot: [
-    makeWA({ id: 21, parsha: 'Noach', aliyahNum: 1, dateRead: SHABBAT, readingId: 201 }),
-    makeWA({ id: 22, parsha: 'Noach', aliyahNum: 2, dateRead: '',      readingId: 0 }),
-    makeWA({ id: 23, parsha: 'Noach', aliyahNum: 3, dateRead: '2024-10-01', readingId: 203 }),
+    makeWA({ id: 21, parsha: 'Noach', aliyahNum: 1, dateRead: SHABBAT }),
+    makeWA({ id: 22, parsha: 'Noach', aliyahNum: 2, dateRead: '' }),
+    makeWA({ id: 23, parsha: 'Noach', aliyahNum: 3, dateRead: '2024-10-01' }),
   ],
   TLIT: { Bereishit: 'Bereishit' },
 };
+
+const MINCHA_READING = makeWR({ id: 201, weekdayAliyahId: 21, parsha: 'Noach', dateRead: SHABBAT });
 
 function session(over: Partial<SessionRecords> = {}): SessionRecords {
   return { date: SHABBAT, service: 'morning', readings: [], special: [], weekday: [], hosafot: [], ...over };
@@ -49,7 +51,8 @@ describe('collectSessionRecords', () => {
   const sources = {
     readings: [makeReading({ id: 1 }), makeReading({ id: 2, date_read: MONDAY })],
     special:  [makeSpecial({ id: 3, dateRead: SHABBAT, occasionEn: 'Rosh Chodesh (Shabbat)' }), makeSpecial({ id: 4, dateRead: SHABBAT, occasionEn: 'Yom Kippur (Mincha)' })],
-    weekday:  [makeWA({ id: 21, dateRead: SHABBAT, readingId: 201 }), makeWA({ id: 22, dateRead: MONDAY, readingId: 202 })],
+    // the same weekday aliyah, read at Shabbat Mincha and again on Monday
+    weekday:  [makeWR({ id: 201, weekdayAliyahId: 21, dateRead: SHABBAT }), makeWR({ id: 202, weekdayAliyahId: 21, dateRead: MONDAY })],
     hosafot:  [makeHosafah({ id: 6, dateRead: SHABBAT })],
   };
 
@@ -97,11 +100,11 @@ describe('buildSessionSections', () => {
     expect(sec?.options.map(o => o.value)).toEqual(['11', '12']);
   });
 
-  it('disables a weekday aliyah already read on another date', () => {
-    const s = session({ service: 'mincha', weekday: [LOOKUPS.weekdayAliyot[0]!] });
+  it('offers every weekday aliyah, including one already read on another date', () => {
+    const s = session({ service: 'mincha', weekday: [MINCHA_READING] });
     const [sec] = buildSessionSections(s, LOOKUPS);
     expect(sec).toMatchObject({ kind: 'weekday', current: { 21: [201] } });
-    expect(sec?.options.map(o => [o.value, Boolean(o.disabled)])).toEqual([['21', false], ['22', false], ['23', true]]);
+    expect(sec?.options.map(o => [o.value, Boolean(o.disabled)])).toEqual([['21', false], ['22', false], ['23', false]]);
   });
 });
 
@@ -152,7 +155,7 @@ describe('diffSession', () => {
   });
 
   it('routes holiday and weekday picks to their own tables', () => {
-    const mincha = session({ service: 'mincha', weekday: [LOOKUPS.weekdayAliyot[0]!], special: [makeSpecial({ id: 31, occasionId: 3, occasionAliyahId: 11 })] });
+    const mincha = session({ service: 'mincha', weekday: [MINCHA_READING], special: [makeSpecial({ id: 31, occasionId: 3, occasionAliyahId: 11 })] });
     const secs = buildSessionSections(mincha, LOOKUPS);
     const body = diffSession(mincha, secs, edit(mincha, { 'holiday|3|0': ['12'], 'weekday|Noach': ['21', '22'] }), ALL_ROWS);
     expect(body.special).toEqual({ keep: [], remove: [31], add: [{ occasion_aliyah_id: 12 }] });

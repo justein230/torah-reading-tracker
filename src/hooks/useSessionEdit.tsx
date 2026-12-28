@@ -16,7 +16,7 @@ import type { ReadingRecord } from '../types/index.js';
  * once. `readings` are the standard-reading records; the other tables come from the app context.
  */
 export function useSessionEdit(readings: ReadingRecord[], loadReadings: () => Promise<void>) {
-  const { allRows, pairs, occasionAliyot, weekdayAliyot, specialReadings, hosafotReadings, TLIT,
+  const { allRows, pairs, occasionAliyot, weekdayAliyot, specialReadings, weekdayReadings, hosafotReadings, TLIT,
           refreshAll } = useApp();
 
   const [records, setRecords] = useState<SessionRecords | null>(null);
@@ -28,8 +28,8 @@ export function useSessionEdit(readings: ReadingRecord[], loadReadings: () => Pr
     [allRows, pairs, occasionAliyot, weekdayAliyot, TLIT],
   );
   const sources = useMemo(
-    () => ({ readings, special: specialReadings, weekday: weekdayAliyot, hosafot: hosafotReadings }),
-    [readings, specialReadings, weekdayAliyot, hosafotReadings],
+    () => ({ readings, special: specialReadings, weekday: weekdayReadings, hosafot: hosafotReadings }),
+    [readings, specialReadings, weekdayReadings, hosafotReadings],
   );
   const sections = useMemo(() => (records ? buildSessionSections(records, lookups) : []), [records, lookups]);
   const details  = useMemo(() => (records ? sessionDetails(records) : null), [records]);

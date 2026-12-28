@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  collectReadings, collectSpecialEntries, collectWeekdayEntries, collectHosafotEntries,
+  collectReadings, collectSpecialEntries, collectWeekdayEntries, collectHosafotEntries, uniqueTotals,
   groupDoubleParsha, groupBySession, sessionKey, weekdayService, occasionService, type DisplayEntry,
 } from '../../../src/utils/logEntries.js';
-import { makeRow, makeOA, makeWA, makeHosafah, makeSpecial } from '../../helpers/fixtures.js';
+import { makeRow, makeOA, makeWR, makeHosafah, makeSpecial } from '../../helpers/fixtures.js';
 import type { Filters, Stats } from '../../../src/types/index.js';
 
 const FILTERS: Filters = { sefarim: [], years: [], includeFutureDates: false, pctMode: 'pseukim', showHolidayRing: false, showWeekdayRing: false };
@@ -93,12 +93,21 @@ describe('collectSpecialEntries', () => {
 });
 
 describe('collectWeekdayEntries', () => {
-  it('maps a weekday reading and skips entries with an empty dateRead', () => {
-    const read    = makeWA({ id: 1, dateRead: '2024-01-15', pseukim: 5, aliyahNum: 3 });
-    const notRead = makeWA({ id: 2, dateRead: '' });
-    const out = collectWeekdayEntries([read, notRead], STATS, FILTERS);
+  it('maps a weekday reading', () => {
+    const out = collectWeekdayEntries([makeWR({ dateRead: '2024-01-15', pseukim: 5, aliyahNum: 3 })], STATS, FILTERS);
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ aliyah: 3, pseukim: 5, pct: 5, displayDate: '2024-01-15' });
+  });
+
+  it('lists an aliyah read at Mincha and again on Monday twice, each with its own details', () => {
+    const out = collectWeekdayEntries([
+      makeWR({ id: 7, dateRead: '2025-01-04', note: 'mincha', location: 'Shul' }),
+      makeWR({ id: 8, dateRead: '2025-01-06', note: 'monday', location: 'Home' }),
+    ], STATS, FILTERS);
+    expect(out.map(e => [e.recordId, e.service, e.note, e.location])).toEqual([
+      [7, 'mincha', 'mincha', 'Shul'],
+      [8, 'morning', 'monday', 'Home'],
+    ]);
   });
 });
 
@@ -107,6 +116,32 @@ describe('collectHosafotEntries', () => {
     const hr = makeHosafah({ sefer: 'Genesis', dateRead: '2024-02-01', pseukim: 4 });
     expect(collectHosafotEntries([hr], STATS, FILTERS)).toHaveLength(1);
     expect(collectHosafotEntries([hr], STATS, { ...FILTERS, sefarim: ['Exodus'] })).toHaveLength(0);
+  });
+});
+
+// ── uniqueTotals — the year heading ──────────────────────────────────────────
+
+describe('uniqueTotals', () => {
+  const SEFER_MAP = { Genesis: { en: 'Genesis', color: '#000', chapterVerses: [] } };
+  const verses = (verseStart: number, verseEnd: number) => ({ verseStart, verseEnd, pseukim: verseEnd - verseStart + 1 });
+  const weekday = (over = {}) => collectWeekdayEntries([makeWR({ ...verses(1, 5), ...over })], STATS, FILTERS);
+  const aliyah = (number: number, range: object) =>
+    collectReadings([makeRow({ aliyah: number, directOrig: '2025-01-04', chapterEnd: 1, ...range })], FILTERS);
+  const hosafah = collectHosafotEntries([makeHosafah({ sefer: 'Genesis', dateRead: '2024-02-01', ...verses(4, 8) })], STATS, FILTERS);
+
+  it.each([
+    ['one reading',                             weekday(),                                              5],
+    ['the same aliyah at Mincha and on Monday', [...weekday(), ...weekday({ dateRead: '2024-01-18' })], 5],
+    ['a maftir inside the seventh aliyah',      [...aliyah(7, verses(1, 10)), ...aliyah(8, verses(8, 10))], 10],
+    ['a maftir read on its own',                aliyah(8, verses(8, 10)),                               3],
+    ['partly overlapping kinds',                [...weekday(), ...hosafah],                             8],
+    ['the same verses of another sefer',        [...weekday(), ...weekday({ sefer: 'Exodus' })],        10],
+  ])('counts each pasuk once: %s', (_name, entries, pseukim) => {
+    expect(uniqueTotals(entries, STATS, SEFER_MAP)).toEqual({ pseukim, pct: pseukim });
+  });
+
+  it('has no share of the Torah before stats load', () => {
+    expect(uniqueTotals(weekday(), null, SEFER_MAP)).toEqual({ pseukim: 5, pct: 0 });
   });
 });
 
@@ -221,7 +256,7 @@ describe('service', () => {
 
   it('tags every collector’s entries with their service', () => {
     const shabbat = '2025-01-04';
-    expect(collectWeekdayEntries([makeWA({ dateRead: shabbat })], STATS, FILTERS)[0]?.service).toBe('mincha');
+    expect(collectWeekdayEntries([makeWR({ dateRead: shabbat })], STATS, FILTERS)[0]?.service).toBe('mincha');
     expect(collectSpecialEntries([makeSpecial({ dateRead: shabbat, occasionEn: 'Yom Kippur (Mincha)' })], [], STATS, FILTERS)[0]?.service).toBe('mincha');
     expect(collectSpecialEntries([makeSpecial({ dateRead: shabbat, occasionEn: 'Rosh Chodesh (Shabbat)' })], [], STATS, FILTERS)[0]?.service).toBe('morning');
     expect(collectHosafotEntries([makeHosafah({ dateRead: shabbat })], STATS, FILTERS)[0]?.service).toBe('morning');

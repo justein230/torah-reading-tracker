@@ -13,7 +13,7 @@ import { useApp } from '../../../src/context/AppContext.js';
 const SEFER_COLOR_RGB = 'rgb(74, 124, 89)';
 
 const OA_DEFAULTS = { parsha: MOCK_PARSHA, sefer: MOCK_SEFER, seferColor: '#4a7c59', id: 100 } as const;
-const WA_DEFAULTS: Partial<MappedWeekdayAliyah> = { parsha: MOCK_PARSHA, sefer: MOCK_SEFER, seferColor: '#4a7c59', isReadPast: false, dateRead: '', readingId: 0, allDates: [] };
+const WA_DEFAULTS: Partial<MappedWeekdayAliyah> = { parsha: MOCK_PARSHA, sefer: MOCK_SEFER, seferColor: '#4a7c59', isReadPast: false, dateRead: '', allDates: [] };
 
 function makeOA(overrides: Partial<MappedOccasionAliyah> = {}) { return baseOA({ ...OA_DEFAULTS, ...overrides }); }
 function makeWA(overrides: Partial<MappedWeekdayAliyah> = {})  { return baseWA({ ...WA_DEFAULTS, ...overrides }); }
@@ -24,7 +24,7 @@ const THREE_WA_UNREAD = [
   makeWA({ id: 3, aliyahNum: 3, chapterStart: 1, verseStart: 9,  chapterEnd: 1, verseEnd: 13 }),
 ];
 
-const THREE_WA_READ = THREE_WA_UNREAD.map(wa => ({ ...wa, dateRead: '2024-03-15', readingId: 10, isReadPast: true }));
+const THREE_WA_READ = THREE_WA_UNREAD.map(wa => ({ ...wa, dateRead: '2024-03-15', isReadPast: true }));
 
 beforeEach(() => {
   (useApp as Mock).mockReturnValue(makeCtx({

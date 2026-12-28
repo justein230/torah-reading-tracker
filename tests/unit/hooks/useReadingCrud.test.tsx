@@ -2,7 +2,7 @@ import { screen, fireEvent, within } from '@testing-library/react';
 import { vi, type Mock } from 'vitest';
 import { renderWithProviders } from '../../helpers/renderWithProviders.js';
 import { makeCtx, MOCK_SEFER, MOCK_PARSHA, MOCK_PARSHA_2 } from '../../helpers/appContextMock.js';
-import type { ManageForm, ReadingRecord, SpecialReadingRecord, MappedWeekdayAliyah, MappedHosafah, MappedRow } from '../../../src/types/index.js';
+import type { ManageForm, ReadingRecord, SpecialReadingRecord, WeekdayReadingRecord, MappedHosafah, MappedRow } from '../../../src/types/index.js';
 
 vi.mock('../../../src/context/AppContext.js', () => ({ useApp: vi.fn() }));
 import { useApp } from '../../../src/context/AppContext.js';
@@ -93,7 +93,7 @@ import { modals } from '@mantine/modals';
  */
 function Harness({ special, weekday, hosafah }: {
   special?: SpecialReadingRecord;
-  weekday?: MappedWeekdayAliyah;
+  weekday?: WeekdayReadingRecord;
   hosafah?: MappedHosafah;
 } = {}) {
   const crud = useReadingCrud();
@@ -110,7 +110,7 @@ function Harness({ special, weekday, hosafah }: {
       {weekday && (
         <>
           <button onClick={() => crud.edit.startEditWeekday(weekday)}>edit-weekday</button>
-          <button onClick={() => crud.confirmDeleteWeekday(weekday.readingId, 'Bereishit · aliyah 1')}>delete-weekday</button>
+          <button onClick={() => crud.confirmDeleteWeekday(weekday.id, 'Bereishit · aliyah 1')}>delete-weekday</button>
         </>
       )}
       {hosafah && (
@@ -171,13 +171,10 @@ const SPECIAL: SpecialReadingRecord = {
   note: 'first day', location: 'Shul', pseukim: 12, coversAliyahId: null,
 };
 
-const WEEKDAY: MappedWeekdayAliyah = {
-  id: 1, parshaId: 1, aliyahNum: 1, parsha: MOCK_PARSHA, parshaEn: 'Bereishit',
-  sefer: MOCK_SEFER, seferEn: 'Genesis', seferColor: '#000', pseukim: 5,
-  chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 5, coversAliyahId: null,
-  dateRead: '2024-02-05', allDates: ['2024-02-05'], readingId: 31, isReadPast: true,
-  isReadFuture: false, hasFuture: false, partialOrig: '', futurePartialOrig: '', isCoveredPast: false,
-  location: 'Home', note: 'monday',
+const WEEKDAY: WeekdayReadingRecord = {
+  id: 31, weekdayAliyahId: 1, aliyahNum: 1, parsha: MOCK_PARSHA, parshaEn: 'Bereishit', sefer: MOCK_SEFER,
+  pseukim: 5, chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 5,
+  dateRead: '2024-02-05', location: 'Home', note: 'monday',
 };
 
 const HOSAFAH: MappedHosafah = {
@@ -334,8 +331,8 @@ describe('useReadingCrud — weekday reading via add form', () => {
       id: 1, parshaId: 1, aliyahNum: 1, parsha: MOCK_PARSHA, parshaEn: 'Bereishit',
       sefer: MOCK_SEFER, seferEn: 'Genesis', seferColor: '#000', pseukim: 5,
       chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 5, coversAliyahId: null,
-      dateRead: '', allDates: [], readingId: 0, isReadPast: false, isReadFuture: false,
-      hasFuture: false, partialOrig: '', futurePartialOrig: '', isCoveredPast: false, location: '', note: '',
+      dateRead: '', allDates: [], isReadPast: false, isReadFuture: false,
+      hasFuture: false, partialOrig: '', futurePartialOrig: '', isCoveredPast: false,
     }];
     (useApp as Mock).mockReturnValue(makeCtx({ refreshWeekday, weekdayAliyot }));
     renderWithProviders(<Harness />);

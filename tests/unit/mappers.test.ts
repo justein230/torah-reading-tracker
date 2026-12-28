@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
-  mapOccasionAliyahRow, mapSpecialReadingRow, mapWeekdayAliyahRow, mapHosafahRow,
+  mapOccasionAliyahRow, mapSpecialReadingRow, mapWeekdayAliyahRow, mapWeekdayReadingRow, mapHosafahRow,
 } from '../../src/api.js';
 
 // ── mapOccasionAliyahRow ────────────────────────────────────────────────────
@@ -78,7 +78,7 @@ const WEEKDAY_BASE = {
   id: 1, parsha_id: 3, aliyah_num: 2, parsha: 'נח', parsha_en: 'Noach',
   sefer: 'בראשית', sefer_en: 'Genesis', sefer_color: '#abc',
   pseukim: 8, chapter_start: 6, verse_start: 1, chapter_end: 6, verse_end: 8,
-  covers_aliyah_id: null, all_dates: '', reading_id: 0, location: '', note: '',
+  covers_aliyah_id: null, all_dates: '',
 };
 
 describe('mapWeekdayAliyahRow — dates', () => {
@@ -100,7 +100,20 @@ describe('mapWeekdayAliyahRow — projection', () => {
     expect(r.parshaEn).toBe('Noach');
     expect(r.seferEn).toBe('Genesis');
     expect(r.seferColor).toBe('#abc');
-    expect(r.readingId).toBe(0);
+  });
+});
+
+describe('mapWeekdayReadingRow', () => {
+  it('maps one recorded date with its own note and location', () => {
+    expect(mapWeekdayReadingRow({
+      id: 9, weekday_aliyah_id: 4, aliyah_num: 2, parsha: 'נח', parsha_en: 'Noach', sefer: 'בראשית',
+      pseukim: 8, chapter_start: 6, verse_start: 1, chapter_end: 6, verse_end: 8,
+      date_read: '2024-01-15', note: 'early', location: 'Shul',
+    })).toEqual({
+      id: 9, weekdayAliyahId: 4, aliyahNum: 2, parsha: 'נח', parshaEn: 'Noach', sefer: 'בראשית',
+      pseukim: 8, chapterStart: 6, verseStart: 1, chapterEnd: 6, verseEnd: 8,
+      dateRead: '2024-01-15', note: 'early', location: 'Shul',
+    });
   });
 });
 

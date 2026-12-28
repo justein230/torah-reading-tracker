@@ -82,6 +82,7 @@ export function makeCtx(overrides: Partial<AppContextValue> = {}): AppContextVal
     specialReadings: [],
     refreshSpecial:  vi.fn().mockResolvedValue(undefined),
     weekdayAliyot:   [],
+    weekdayReadings: [],
     refreshWeekday:  vi.fn().mockResolvedValue(undefined),
     hosafotReadings: [],
     refreshHosafot:  vi.fn().mockResolvedValue(undefined),

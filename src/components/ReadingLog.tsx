@@ -13,19 +13,15 @@ import { AddReadingSection } from './AddReadingSection.js';
 import { useReadingCrud, readingKey } from '../hooks/useReadingCrud.js';
 import {
   collectReadings, collectSpecialEntries, collectWeekdayEntries, collectHosafotEntries,
-  groupBySession, type DisplayEntry, type CombinedAliyah, type SessionGroup, type Service,
+  groupBySession, uniqueTotals, type DisplayEntry, type CombinedAliyah, type SessionGroup, type Service,
 } from '../utils/logEntries.js';
 import { readingsOnly } from '../utils/readingSession.js';
 import { SessionEditForm } from './SessionEditForm.js';
 import { MAFTIR_ALIYAH } from '../constants.js';
-import type { LogEntry, SeferMeta, ReadingRecord } from '../types/index.js';
+import type { LogEntry, SeferMeta, ReadingRecord, Stats } from '../types/index.js';
 
 /** A closure that returns the edit/delete controls for one display row, or null when not actionable. */
 type RowActions = (e: DisplayEntry) => React.ReactNode;
-
-/** Pseukim/pct of a displayed top-level row, with maftir (aliyah 8) excluded to avoid double-counting. */
-const countablePseukim = (r: DisplayEntry): number => (Number(r.aliyah) === MAFTIR_ALIYAH ? 0 : r.pseukim);
-const countablePct     = (r: DisplayEntry): number => (Number(r.aliyah) === MAFTIR_ALIYAH ? 0 : r.pct);
 
 /**
  * Builds a compact verse-range string for a set of entries. Entries are sorted by start position,
@@ -215,25 +211,24 @@ interface YearGroupProps {
   group: DisplayEntry[];
   newestFirst: boolean;
   SEFER_MAP: Record<string, SeferMeta>;
+  stats: Stats | null;
   rowActions?: RowActions;
   combinedActions?: (g: CombinedAliyah) => React.ReactNode;
   sessionActions?: SessionActionsFor;
 }
 
-function YearGroup({ yr, group, newestFirst, SEFER_MAP, rowActions, combinedActions, sessionActions }: Readonly<YearGroupProps>) {
+function YearGroup({ yr, group, newestFirst, SEFER_MAP, stats, rowActions, combinedActions, sessionActions }: Readonly<YearGroupProps>) {
   const sessions = groupBySession(group, newestFirst);
 
-  // Year totals run over the displayed top-level rows (combined summaries + singles) so a
-  // double-parsha combined aliyah is counted once, not once per component.
+  // Aliyot are counted as displayed (a double-parsha combined aliyah is one), pseukim by verse.
   const topEntries = sessions.flatMap(d => [...d.combined.map(c => c.summary), ...d.singles]);
-  const totalPseukim = topEntries.reduce((s, r) => s + countablePseukim(r), 0);
-  const totalPct     = topEntries.reduce((s, r) => s + countablePct(r), 0);
+  const totals     = uniqueTotals(group, stats, SEFER_MAP);
 
   return (
     <div className="year-group">
       <div className="year-label">
         {yr}
-        <span className="yr-stats">{topEntries.length} {topEntries.length === 1 ? 'aliyah' : 'aliyot'} · {totalPseukim} pseukim · {totalPct.toFixed(2)}%</span>
+        <span className="yr-stats">{topEntries.length} {topEntries.length === 1 ? 'aliyah' : 'aliyot'} · {totals.pseukim} pseukim · {totals.pct.toFixed(2)}%</span>
       </div>
       {sessions.map(session => {
         const actions = sessionActions?.(session.dateStr, session.service);
@@ -242,7 +237,7 @@ function YearGroup({ yr, group, newestFirst, SEFER_MAP, rowActions, combinedActi
             {session.combined.map(g => (
               <CombinedAliyahCard key={`${g.summary.pairNameEn}-${g.summary.combinedAliyah}`} group={g} aliyahActions={combinedActions?.(g)} sessionActions={actions} />
             ))}
-            {renderSingles(session, session.combined.length > 0, SEFER_MAP, rowActions, actions)}
+            {renderSingles(session, session.combined.length > 0, SEFER_MAP, stats, rowActions, actions)}
           </React.Fragment>
         );
       })}
@@ -259,6 +254,7 @@ function renderSingles(
   { dateStr, service, singles }: SessionGroup,
   hasCombined: boolean,
   SEFER_MAP: Record<string, SeferMeta>,
+  stats: Stats | null,
   rowActions?: RowActions,
   sessionActions?: React.ReactNode,
 ): React.ReactNode {
@@ -268,13 +264,12 @@ function renderSingles(
     return singles.map(r => <ReadingRow key={`${r.displayDate}-${r.parsha}-${r.aliyah}`} r={r} actions={rowActions?.(r)} />);
   }
 
-  const dayPseukim = singles.reduce((s, r) => s + countablePseukim(r), 0);
-  const dayPct     = singles.reduce((s, r) => s + countablePct(r), 0);
+  const totals     = uniqueTotals(singles, stats, SEFER_MAP);
   const sefers     = [...new Set(singles.map(r => r.sefer))];
   const occasions  = [...new Set(singles.map(r => r.occasion).filter(Boolean))];
   const mainColor  = SEFER_MAP[sefers[0] ?? '']?.color ?? '#888';
   return (
-    <DayCard dateStr={dateStr} service={service} day={singles} dayPseukim={dayPseukim} dayPct={dayPct} sefers={sefers} occasions={occasions}
+    <DayCard dateStr={dateStr} service={service} day={singles} dayPseukim={totals.pseukim} dayPct={totals.pct} sefers={sefers} occasions={occasions}
              mainColor={mainColor} rowActions={rowActions} sessionActions={sessionActions} />
   );
 }
@@ -290,21 +285,21 @@ function editDeleteIcons(onEdit: () => void, onDelete: () => void): React.ReactN
 }
 
 export default function ReadingLog() {
-  const { allRows, SEFER_MAP, filters, specialReadings, weekdayAliyot, occasionAliyot, hosafotReadings, stats, setWhatIfOpen } = useApp();
+  const { allRows, SEFER_MAP, filters, specialReadings, weekdayReadings, occasionAliyot, hosafotReadings, stats, setWhatIfOpen } = useApp();
   const crud = useReadingCrud();
   const today = useToday();
 
   const readings = [
     ...collectReadings(allRows, filters),
     ...collectSpecialEntries(specialReadings, occasionAliyot, stats, filters),
-    ...collectWeekdayEntries(weekdayAliyot, stats, filters),
+    ...collectWeekdayEntries(weekdayReadings, stats, filters),
     ...collectHosafotEntries(hosafotReadings, stats, filters),
   ].sort((a, b) => (b.displayDate ?? '').localeCompare(a.displayDate ?? ''));
 
   // Resolve a display row's `recordId` back to its full source record so edit/delete get the object
   // their handlers expect. Standard rows carry no id and are looked up by parsha|aliyah|date instead.
   const specialById = useMemo(() => new Map(specialReadings.map(sr => [sr.id, sr] as const)), [specialReadings]);
-  const weekdayById = useMemo(() => new Map(weekdayAliyot.map(wa => [wa.readingId, wa] as const)), [weekdayAliyot]);
+  const weekdayById = useMemo(() => new Map(weekdayReadings.map(wr => [wr.id, wr] as const)), [weekdayReadings]);
   const hosafahById = useMemo(() => new Map(hosafotReadings.map(hr => [hr.id, hr] as const)), [hosafotReadings]);
 
   function standardActions(e: DisplayEntry): React.ReactNode {
@@ -321,9 +316,9 @@ export default function ReadingLog() {
   }
 
   function weekdayActions(e: DisplayEntry): React.ReactNode {
-    const wa = e.recordId == null ? undefined : weekdayById.get(e.recordId);
-    if (!wa) return null;
-    return editDeleteIcons(() => crud.edit.startEditWeekday(wa), () => crud.confirmDeleteWeekday(wa.readingId, `${wa.parshaEn} · aliyah ${wa.aliyahNum}`));
+    const wr = e.recordId == null ? undefined : weekdayById.get(e.recordId);
+    if (!wr) return null;
+    return editDeleteIcons(() => crud.edit.startEditWeekday(wr), () => crud.confirmDeleteWeekday(wr.id, `${wr.parshaEn} · aliyah ${wr.aliyahNum}`));
   }
 
   function hosafahActions(e: DisplayEntry): React.ReactNode {
@@ -420,13 +415,13 @@ export default function ReadingLog() {
             <div className="upcoming-section">
               <div className="upcoming-hdr">Upcoming Readings</div>
               {upcomingYears.map(yr => (
-                <YearGroup key={yr} yr={yr} group={byYearUpcoming.get(yr)!} newestFirst={false} SEFER_MAP={SEFER_MAP}
+                <YearGroup key={yr} yr={yr} group={byYearUpcoming.get(yr)!} newestFirst={false} SEFER_MAP={SEFER_MAP} stats={stats}
                            rowActions={rowActions} combinedActions={combinedActions} sessionActions={sessionActions} />
               ))}
             </div>
           )}
           {pastYears.map(yr => (
-            <YearGroup key={yr} yr={yr} group={byYearPast.get(yr)!} newestFirst SEFER_MAP={SEFER_MAP}
+            <YearGroup key={yr} yr={yr} group={byYearPast.get(yr)!} newestFirst SEFER_MAP={SEFER_MAP} stats={stats}
                        rowActions={rowActions} combinedActions={combinedActions} sessionActions={sessionActions} />
           ))}
         </>

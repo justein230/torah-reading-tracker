@@ -4,7 +4,7 @@ import { putWeekdayReading, putHosafah } from '../api.js';
 import { submitReading } from '../utils/manage-utils.js';
 import { toDateStr } from '../utils/format.js';
 import { EMPTY_FORM, reportError, useReadingFormBase } from './readingForm.js';
-import type { ManageForm, ReadingRecord, SpecialReadingRecord, MappedWeekdayAliyah, MappedHosafah } from '../types/index.js';
+import type { ManageForm, ReadingRecord, SpecialReadingRecord, WeekdayReadingRecord, MappedHosafah } from '../types/index.js';
 
 function buildEditForm(r: ReadingRecord): ManageForm {
   return {
@@ -77,13 +77,13 @@ export function useEditModal(loadReadings: () => Promise<void>) {
     }, 'Editing holiday reading — change any fields and save, or cancel.');
   }
 
-  function startEditWeekday(wa: MappedWeekdayAliyah) {
-    beginEdit('weekday', wa.readingId, {
+  function startEditWeekday(wr: WeekdayReadingRecord) {
+    beginEdit('weekday', wr.id, {
       ...EMPTY_FORM,
       readingType: 'weekday',
-      date:        wa.dateRead ? new Date(wa.dateRead + 'T00:00:00') : null,
-      location:    wa.location,
-      occasion:    wa.note,
+      date:        wr.dateRead ? new Date(wr.dateRead + 'T00:00:00') : null,
+      location:    wr.location,
+      occasion:    wr.note,
     }, 'Editing weekday reading — change date, note, or location and save.');
   }
 

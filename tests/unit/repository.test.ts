@@ -226,12 +226,30 @@ describe('weekday readings', () => {
     expect(one('SELECT COUNT(*) AS n FROM weekday_readings').n).toBe(0);
   });
 
-  it('400s without weekday_aliyah_id, 404s an unknown one, and 409s a second reading of the same aliyah', async () => {
+  it('records the same aliyah at Shabbat Mincha and again on Monday, each with its own details', async () => {
+    const weekday_aliyah_id = weekdayAliyah();
+    await repo.postWeekdayReading({ weekday_aliyah_id, date_read: '2024-12-28', location: 'Shul' });
+    await repo.postWeekdayReading({ weekday_aliyah_id, date_read: '2024-12-30', note: 'monday' });
+    expect((await repo.fetchWeekdayReadings()).map(r => [r.date_read, r.location, r.note])).toEqual([
+      ['2024-12-30', '', 'monday'],
+      ['2024-12-28', 'Shul', ''],
+    ]);
+    expect((await repo.fetchWeekdayAliyot()).find(wa => wa.id === weekday_aliyah_id)?.all_dates).toBe('2024-12-28,2024-12-30');
+  });
+
+  it('409s moving a reading onto a date the aliyah was already read', async () => {
+    const weekday_aliyah_id = weekdayAliyah();
+    await repo.postWeekdayReading({ weekday_aliyah_id, date_read: '2024-12-28' });
+    const { id } = await repo.postWeekdayReading({ weekday_aliyah_id, date_read: '2024-12-30' });
+    expect(await rejection(repo.putWeekdayReading(id, { date_read: '2024-12-28' }))).toMatchObject({ status: 409 });
+  });
+
+  it('400s without weekday_aliyah_id, 404s an unknown one, and 409s a second reading on the same date', async () => {
     expect(await rejection(repo.postWeekdayReading({ weekday_aliyah_id: 0, date_read: '2024-01-01' }))).toMatchObject({ status: 400 });
     expect(await rejection(repo.postWeekdayReading({ weekday_aliyah_id: 999999, date_read: '2024-01-01' }))).toMatchObject({ status: 404 });
     await repo.postWeekdayReading({ weekday_aliyah_id: weekdayAliyah(), date_read: '2024-01-01' });
-    const err = await rejection(repo.postWeekdayReading({ weekday_aliyah_id: weekdayAliyah(), date_read: '2024-02-01' }));
-    expect(err).toMatchObject({ status: 409, detail: 'This weekday reading was already recorded.' });
+    const err = await rejection(repo.postWeekdayReading({ weekday_aliyah_id: weekdayAliyah(), date_read: '2024-01-01' }));
+    expect(err).toMatchObject({ status: 409, detail: 'This weekday reading was already recorded on that date.' });
   });
 
   it('400s an edit without date_read and 404s a missing id', async () => {
@@ -474,11 +492,11 @@ describe('sessions', () => {
     expect(count('special_readings')).toBe(1); // the removal was rolled back too
   });
 
-  it('409s adding a weekday aliyah already read on another date, and changes nothing', async () => {
+  it('409s moving a weekday session onto a date one of its aliyot was already read, and changes nothing', async () => {
     const [w1, w2] = weekdayAliyahIds();
     const id = (await repo.postWeekdayReading({ weekday_aliyah_id: w1!, date_read: '2025-01-06' })).id;
     await repo.postWeekdayReading({ weekday_aliyah_id: w2!, date_read: '2024-06-06' });
-    const err = await rejection(repo.putSession({ date_read: '2025-01-13', weekday: { keep: [id], remove: [], add: [{ weekday_aliyah_id: w2! }] } }));
+    const err = await rejection(repo.putSession({ date_read: '2024-06-06', weekday: { keep: [id], remove: [], add: [{ weekday_aliyah_id: w2! }] } }));
     expect(err).toMatchObject({ status: 409 });
     expect(one('SELECT date_read FROM weekday_readings WHERE id = ?', id)).toEqual({ date_read: '2025-01-06' });
   });

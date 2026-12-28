@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { enrichPartialOrig, computeStats } from '../../src/compute.js';
+import { mapWeekdayAliyahRow } from '../../src/api.js';
 import type { Filters } from '../../src/types/index.js';
 import { makeRow, makeOA, makeWA, makeHosafah } from '../helpers/fixtures.js';
 
@@ -319,8 +320,7 @@ describe('computeStats — holiday AND weekday both overlap same unread Shabbat 
     // Weekday1 and Weekday2 share 1:7, and only the Shabbat range 1:1-1:10 counts.
     const shabbatRow = makeRow();
     const wa1 = makeWA({ id: 1, pseukim: 7, chapterStart: 1, verseStart: 1, chapterEnd: 1, verseEnd: 7 });
-    const wa2 = makeWA({ id: 2, pseukim: 7, chapterStart: 1, verseStart: 7, chapterEnd: 1, verseEnd: 13,
-                         readingId: 2 });
+    const wa2 = makeWA({ id: 2, pseukim: 7, chapterStart: 1, verseStart: 7, chapterEnd: 1, verseEnd: 13 });
     const s   = computeStats([shabbatRow], [], SEFER_ORDER, SEFER_MAP, NO_FILTERS, [wa1, wa2]);
     expect(s.specialReadPseukim).toBe(10);
   });
@@ -333,5 +333,23 @@ describe('computeStats — holiday AND weekday both overlap same unread Shabbat 
                           orig: '2024-10-05', allDates: ['2024-10-05'] });
     const s   = computeStats([shabbatRow], [oa1, oa2], SEFER_ORDER, SEFER_MAP, NO_FILTERS);
     expect(s.specialReadPseukim).toBe(10);
+  });
+});
+
+// A weekday aliyah can be recorded on many dates, but its pseukim are only learnt once.
+describe('computeStats — one weekday aliyah read on several dates', () => {
+  const readOn = (all_dates: string) => mapWeekdayAliyahRow({
+    id: 1, parsha_id: 1, aliyah_num: 1, parsha: 'Bereishit', parsha_en: 'Bereishit',
+    sefer: 'Genesis', sefer_en: 'Genesis', sefer_color: '#000', pseukim: 5,
+    chapter_start: 1, verse_start: 1, chapter_end: 1, verse_end: 5, covers_aliyah_id: null, all_dates,
+  });
+
+  it.each([
+    ['Shabbat Mincha and then Monday',  '2024-12-28,2024-12-30', 5, 0],
+    ['a past date and a scheduled one', '2024-12-28,2099-01-05', 5, 0],
+    ['two scheduled dates',             '2099-01-03,2099-01-05', 0, 5],
+  ])('credits the pseukim once for %s', (_name, dates, read, future) => {
+    const s = computeStats([makeRow()], [], SEFER_ORDER, SEFER_MAP, NO_FILTERS, [readOn(dates)]);
+    expect([s.specialReadPseukim, s.specialFuturePseukim]).toEqual([read, future]);
   });
 });

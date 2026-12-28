@@ -6,7 +6,7 @@ import {
   postReading, putReading, deleteReading,
   fetchOccasions, fetchOccasionAliyot, fetchSpecialReadings,
   postSpecialReading, deleteSpecialReading,
-  fetchWeekdayAliyot, postWeekdayReading, putWeekdayReading, deleteWeekdayReading,
+  fetchWeekdayAliyot, fetchWeekdayReadings, postWeekdayReading, putWeekdayReading, deleteWeekdayReading,
   fetchHosafotReadings, postHosafah, putHosafah, deleteHosafah,
 } from '../../src/db/web.js';
 
@@ -82,6 +82,7 @@ describe('plain GET wrappers', () => {
     ['fetchOccasionAliyot', fetchOccasionAliyot, [{ id: 1 }]],
     ['fetchSpecialReadings', fetchSpecialReadings, [{ id: 1 }]],
     ['fetchWeekdayAliyot', fetchWeekdayAliyot, [{ id: 1 }]],
+    ['fetchWeekdayReadings', fetchWeekdayReadings, [{ id: 1 }]],
     ['fetchHosafotReadings', fetchHosafotReadings, [{ id: 1 }]],
   ] as const)('%s returns the parsed JSON body', async (_name, fn, body) => {
     mockFetchOnce(() => Promise.resolve(jsonResponse(body)));

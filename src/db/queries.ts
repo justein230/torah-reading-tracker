@@ -236,20 +236,35 @@ export const WEEKDAY_ALIYOT_SQL = `
       (SELECT GROUP_CONCAT(date_read, ',') FROM (
         SELECT date_read FROM weekday_readings
         WHERE weekday_aliyah_id = wa.id ORDER BY date_read
-      )), '') AS all_dates,
-    COALESCE(
-      (SELECT id FROM weekday_readings
-       WHERE weekday_aliyah_id = wa.id ORDER BY date_read LIMIT 1), 0) AS reading_id,
-    COALESCE(
-      (SELECT location FROM weekday_readings
-       WHERE weekday_aliyah_id = wa.id ORDER BY date_read LIMIT 1), '') AS location,
-    COALESCE(
-      (SELECT note FROM weekday_readings
-       WHERE weekday_aliyah_id = wa.id ORDER BY date_read LIMIT 1), '') AS note
+      )), '') AS all_dates
   FROM weekday_aliyot wa
   JOIN parshiot p ON p.id = wa.parsha_id
   JOIN sefarim  s ON s.id = p.sefer_id
   ORDER BY p.sort_order, wa.aliyah_num
+`;
+
+// One row per recorded date, unlike WEEKDAY_ALIYOT_SQL's one row per aliyah.
+export const WEEKDAY_READINGS_SQL = `
+  SELECT
+    wr.id,
+    wr.weekday_aliyah_id,
+    wa.aliyah_num,
+    p.name     AS parsha,
+    p.name_en  AS parsha_en,
+    s.name     AS sefer,
+    wa.pseukim,
+    wa.chapter_start,
+    wa.verse_start,
+    wa.chapter_end,
+    wa.verse_end,
+    wr.date_read,
+    COALESCE(wr.note, '')     AS note,
+    COALESCE(wr.location, '') AS location
+  FROM weekday_readings wr
+  JOIN weekday_aliyot wa ON wa.id = wr.weekday_aliyah_id
+  JOIN parshiot       p  ON p.id  = wa.parsha_id
+  JOIN sefarim        s  ON s.id  = p.sefer_id
+  ORDER BY wr.date_read DESC, p.sort_order, wa.aliyah_num
 `;
 
 
