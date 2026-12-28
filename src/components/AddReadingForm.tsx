@@ -114,7 +114,9 @@ function WeekdaySlotPicker({ shabbatDates, blockers, date, direction, onPick }: 
   direction: AutofillDirection;
   onPick: (date: string) => void;
 }>) {
-  const slots = weekdaySlotsNear(shabbatDates, blockers, date, getTodayStr(), direction);
+  // Shown in date order (the previous Shabbat's Mincha first), not autofill's order of preference.
+  const slots = weekdaySlotsNear(shabbatDates, blockers, date, getTodayStr(), direction)
+    ?.sort((a, b) => a.date.localeCompare(b.date));
   if (!slots) return null;
   const displaced = slots.filter(s => s.displaced).map(s => WEEKDAY_SLOT_LABELS[s.slot].name);
   return (

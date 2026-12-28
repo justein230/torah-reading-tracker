@@ -474,6 +474,13 @@ describe('AddReadingForm — weekday service buttons', () => {
     expect(screen.getByPlaceholderText('Pick a date')).toHaveValue('2026-10-08');
   });
 
+  it('lists the services in date order, Mincha first', () => {
+    renderWeekday();
+    const group = screen.getByRole('radiogroup', { name: 'Weekday service' });
+    expect([...group.querySelectorAll('label')].map(l => l.textContent))
+      .toEqual(['Mincha, Oct 3', 'Mon, Oct 5', 'Thu, Oct 8']);
+  });
+
   it('highlights the button matching the form date', () => {
     renderWeekday({ date: day('2026-10-03') });
     expect(button('Mincha, Oct 3')).toBeChecked();
