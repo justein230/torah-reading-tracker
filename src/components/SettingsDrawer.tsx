@@ -273,7 +273,7 @@ export default function SettingsDrawer({ opened, onClose }: SettingsDrawerProps)
             <input
               ref={importInputRef}
               type="file"
-              accept={dbFileAccept(Capacitor.getPlatform())}
+              accept={dbFileAccept(Capacitor.getPlatform(), navigator)}
               hidden
               onChange={handleImportFileSelected}
             />
