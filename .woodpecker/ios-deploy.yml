@@ -80,7 +80,11 @@ steps:
         security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
         security list-keychains -d user -s "$keychain"
         security default-keychain -d user -s "$keychain"
-        security find-identity -v -p codesigning   # diagnostic: what the build can sign with
+        # diagnostic: before and after adding the System keychain to the search list
+        security list-keychains
+        security find-identity -p codesigning
+        security list-keychains -d user -s "$keychain" /Library/Keychains/System.keychain
+        security find-identity -v -p codesigning
 
         xcodebuild archive \
           -project ios/App/App.xcodeproj -scheme App -configuration Release \
