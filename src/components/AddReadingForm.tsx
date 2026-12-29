@@ -543,14 +543,16 @@ export function AddReadingForm({
 
       {msg.text && <Text size="sm" mb={12} style={{ color: msg.error ? 'var(--error)' : 'var(--success)' }}>{msg.text}</Text>}
 
-      <Group gap={8}>
-        <Button onClick={submit}>{submitLabel}</Button>
-        {editId !== null && !recreate && !isHoliday && !isWeekday && (
-          <Button variant="outline" onClick={doRecreate}>Re-create</Button>
-        )}
+      {/* Editing follows SessionEditForm: right-aligned, Cancel first and Save last. The spacing is
+          tight so all three buttons fit on one line on a narrow phone. */}
+      <Group gap={6} justify={editId !== null ? 'flex-end' : undefined}>
         {editId !== null && (
-          <Button variant="subtle" color="gray" onClick={resetForm}>Cancel</Button>
+          <Button px="xs" variant="subtle" color="gray" onClick={resetForm}>Cancel</Button>
         )}
+        {editId !== null && !recreate && !isHoliday && !isWeekday && (
+          <Button px="xs" variant="outline" onClick={doRecreate}>Re-create</Button>
+        )}
+        <Button px="xs" onClick={submit}>{submitLabel}</Button>
       </Group>
     </>
   );

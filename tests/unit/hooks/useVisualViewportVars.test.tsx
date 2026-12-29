@@ -15,7 +15,10 @@ function mockVisualViewport() {
 const cssVar = (name: string) => document.documentElement.style.getPropertyValue(name);
 
 describe('useVisualViewportVars', () => {
-  afterEach(() => { Reflect.deleteProperty(window, 'visualViewport'); });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(window, 'visualViewport');
+  });
 
   it('tracks the visual viewport as the keyboard opens and pans it', () => {
     const vv = mockVisualViewport();
@@ -29,6 +32,17 @@ describe('useVisualViewportVars', () => {
     vv.offsetTop = 60;
     vv.dispatchEvent(new Event('scroll'));
     expect(cssVar('--visible-top')).toBe('60px');
+  });
+
+  it('offsets by the whole pan when iOS scrolls the document for the keyboard', () => {
+    const vv = mockVisualViewport();
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(313);
+    render(<Probe />);
+
+    Object.assign(vv, { offsetTop: 313, height: 384 });
+    vv.dispatchEvent(new Event('resize'));
+    expect(cssVar('--visible-top')).toBe('313px');
+    expect(cssVar('--visible-height')).toBe('384px');
   });
 
   it('removes the variables while pinch-zoomed', () => {

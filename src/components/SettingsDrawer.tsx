@@ -152,7 +152,7 @@ export default function SettingsDrawer({ opened, onClose }: SettingsDrawerProps)
         content: { background: 'var(--surface)' },
         header:  { background: 'var(--surface)', borderBottom: '1px solid var(--surface2)' },
       }}
-      classNames={{ header: 'modal-header-safe' }}
+      classNames={{ header: 'modal-header-safe', inner: 'keyboard-safe-drawer' }}
     >
       <Stack gap="md" p="md">
         <Text size="xs" tt="uppercase" fw={600} c="dimmed" lts={1}>Filters</Text>

@@ -127,16 +127,25 @@ input[type="date"]::-webkit-date-and-time-value {
   input, select, textarea { font-size: 16px !important; }
 }
 
-/* ── Modals and the on-screen keyboard ───────────────────────────────────────
+/* ── Modals, drawers and the on-screen keyboard ───────────────────────────────────────
    Centre and size dialogs within the area the keyboard leaves uncovered (see
-   useVisualViewportVars). Full-screen modals size themselves. */
+   useVisualViewportVars). The gap above and below is at least the top safe area, so a dialog that
+   fills that height stays clear of the status bar. Full-screen modals size themselves. A side drawer
+   with text fields opts in with keyboard-safe-drawer, which keeps its header and close button on screen. */
 .mantine-Modal-root:not([data-full-screen]) .mantine-Modal-inner {
+  --modal-y-offset: max(5dvh, env(safe-area-inset-top, 0px)); /* 5dvh is Mantine's default */
   top: var(--visible-top, 0px);
   bottom: auto;
   height: var(--visible-height, 100%);
 }
 .mantine-Modal-root:not([data-full-screen]) .mantine-Modal-content {
   max-height: calc(var(--visible-height, 100dvh) - var(--modal-y-offset) * 2);
+}
+
+.mantine-Drawer-inner.keyboard-safe-drawer {
+  top: var(--visible-top, 0px);
+  bottom: auto;
+  height: var(--visible-height, 100%);
 }
 
 /* ── Scrollbar ───────────────────────────────────────────────────────────────*/
