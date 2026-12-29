@@ -80,6 +80,7 @@ steps:
         security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
         security list-keychains -d user -s "$keychain"
         security default-keychain -d user -s "$keychain"
+        security find-identity -v -p codesigning   # diagnostic: what the build can sign with
 
         xcodebuild archive \
           -project ios/App/App.xcodeproj -scheme App -configuration Release \
@@ -94,21 +95,3 @@ steps:
           -allowProvisioningUpdates \
           -authenticationKeyPath "$keydir/AuthKey_$ASC_KEY_ID.p8" \
           -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-
-  - name: upload-testflight
-    image: bash
-    environment:
-      ASC_KEY_ID:
-        from_secret: asc_key_id
-      ASC_ISSUER_ID:
-        from_secret: asc_issuer_id
-      ASC_KEY_P8:
-        from_secret: asc_key_p8
-    commands:
-      - |
-        keydir=$(mktemp -d)
-        trap 'rm -rf "$keydir"' EXIT
-        printf '%s\n' "$ASC_KEY_P8" > "$keydir/AuthKey_$ASC_KEY_ID.p8"
-        # altool looks for AuthKey_<id>.p8 in this folder
-        API_PRIVATE_KEYS_DIR="$keydir" xcrun altool --upload-app --type ios \
-          -f ios/App/build/ipa/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
